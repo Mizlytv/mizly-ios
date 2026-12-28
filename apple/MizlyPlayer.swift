@@ -12,9 +12,9 @@ final class MizlyPlayer: Module {
 
     View(FilmView.self) {
       Events("onHeard")
-      AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in MainActor.assumeIsolated { view.load(url, start, audio, sub) } }
-      AsyncFunction("stop") { (view: FilmView) in MainActor.assumeIsolated { view.stop() } }
-      AsyncFunction("set") { (view: FilmView, name: String, value: Double) in MainActor.assumeIsolated { view.set(name, value) } }
+      AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in MainActor.assumeIsolated { view.load(url, start, audio, sub) } }.runOnQueue(.main)
+      AsyncFunction("stop") { (view: FilmView) in MainActor.assumeIsolated { view.stop() } }.runOnQueue(.main)
+      AsyncFunction("set") { (view: FilmView, name: String, value: Double) in MainActor.assumeIsolated { view.set(name, value) } }.runOnQueue(.main)
     }
   }
 }
