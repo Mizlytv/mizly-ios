@@ -1,20 +1,20 @@
-import AetherEngine
-import AVFoundation
-import Combine
-import ExpoModulesCore
-import UIKit
+internal import AetherEngine
+internal import AVFoundation
+internal import Combine
+internal import ExpoModulesCore   // like in the list of modules that Expo writes
+internal import UIKit
 
 /// The only part of the app that isn't TypeScript: it puts AetherEngine on the screen, does what Mizly's page asks, and tells it what happens.
 /// PlayerModule.kt in the Android app does the same with ExoPlayer, in the same words.
-public final class MizlyPlayer: Module {
-  public func definition() -> ModuleDefinition {
+final class MizlyPlayer: Module {
+  func definition() -> ModuleDefinition {
     Name("MizlyPlayer")
 
     View(FilmView.self) {
       Events("onHeard")
-      AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in view.load(url, start, audio, sub) }
-      AsyncFunction("stop") { (view: FilmView) in view.stop() }
-      AsyncFunction("set") { (view: FilmView, name: String, value: Double) in view.set(name, value) }
+      AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in MainActor.assumeIsolated { view.load(url, start, audio, sub) } }
+      AsyncFunction("stop") { (view: FilmView) in MainActor.assumeIsolated { view.stop() } }
+      AsyncFunction("set") { (view: FilmView, name: String, value: Double) in MainActor.assumeIsolated { view.set(name, value) } }
     }
   }
 }
@@ -48,7 +48,11 @@ final class FilmView: ExpoView {
     for view in [screen, picture, words] as [UIView] { view.isHidden = true; addSubview(view) }
   }
 
-  private func tell(_ name: String, _ data: Any? = nil) { onHeard(data.map { ["name": name, "data": $0] } ?? ["name": name]) }
+  private func tell(_ name: String, _ data: Any? = nil) {
+    var said: [String: Any] = ["name": name]
+    if let data { said["data"] = data }
+    onHeard(said)
+  }
 
   private func fail(_ why: String) { stop(); tell("failed", why) }
 
@@ -78,8 +82,8 @@ final class FilmView: ExpoView {
     screen.isHidden = false
     Task {
       do {
-        let engine = try self.engine ?? AetherEngine()
-        self.engine = engine
+        if self.engine == nil { self.engine = try AetherEngine() }
+        guard let engine = self.engine else { return }
         engine.nativeAudioSessionActivationEnabled = true
         engine.deactivatesAudioSessionOnStop = true
         engine.backgroundPlaybackEnabled = false
@@ -95,7 +99,7 @@ final class FilmView: ExpoView {
       } catch let e as Missing {
         if mine == turn { fail("\(e.what) missing") }
       } catch {
-        if mine == turn { fail(engine?.errorInfo, "\(error)") }
+        if mine == turn { fail(self.engine?.errorInfo, "\(error)") }
       }
     }
   }
@@ -207,8 +211,8 @@ final class FilmView: ExpoView {
     tell("screen-hz", window?.screen.maximumFramesPerSecond)
     let sound = engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex }
     tell("audio-codec-name", sound?.codec)
-    tell("audio-bitrate", sound.flatMap { $0.bitrate > 0 ? Int($0.bitrate) : nil })
-    tell("audio-params", sound.map { ["samplerate": $0.sampleRate, "channel-count": $0.channels] })
+    tell("audio-bitrate", sound.flatMap { (track: TrackInfo) -> Int? in track.bitrate > 0 ? Int(track.bitrate) : nil })
+    if let sound { tell("audio-params", ["samplerate": sound.sampleRate, "channel-count": sound.channels]) }
   }
 
   // ---------- subtitles from inside the file. White with a black edge, like everywhere else in Mizly

@@ -27,7 +27,7 @@ jobs:
         run: |
           make() {
             xcodebuild -workspace ios/Mizly.xcworkspace -scheme Mizly -configuration Release -derivedDataPath build -clonedSourcePackagesDirPath packages -skipPackagePluginValidation -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO "$@" > log.txt 2>&1 ||
-              { grep -E 'error:|fatal|BUILD FAILED' log.txt | sort -u | head -25 | sed 's/^/::error::/'; tail -40 log.txt; exit 1; }
+              { grep -E ' error: |fatal error' log.txt | sort -u | head -25 | sed 's/^/::error::/'; tail -40 log.txt; exit 1; }
           }
           make -destination 'generic/platform=iOS Simulator' ARCHS=arm64
           # Without a paid Apple account nobody can sign it here. Whoever installs it signs it with their own Apple account.
