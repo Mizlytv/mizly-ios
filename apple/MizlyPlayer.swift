@@ -26,6 +26,7 @@ final class FilmView: ExpoView {
   private let picture = UIImageView()   // subtitles of discs are pictures
   private var engine: AetherEngine?     // one for as long as the app runs
   private var ears = Set<AnyCancellable>()
+  private var back: AnyCancellable?
   private var clock: Timer?
   private var film: (url: String, audio: Int, sub: Int)?
   private var turn = 0                  // goes up with every film, so an older one's news is ignored
@@ -46,6 +47,7 @@ final class FilmView: ExpoView {
     words.numberOfLines = 0
     words.textAlignment = .center
     for view in [screen, picture, words] as [UIView] { view.isHidden = true; addSubview(view) }
+    back = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.restore() }
   }
 
   private func tell(_ name: String, _ data: Any? = nil) {
@@ -87,7 +89,6 @@ final class FilmView: ExpoView {
         engine.nativeAudioSessionActivationEnabled = true
         engine.deactivatesAudioSessionOnStop = true
         engine.backgroundPlaybackEnabled = false
-        engine.automaticallyRestoresForegroundVideo = true
         engine.bind(view: screen)
         var options = LoadOptions()
         options.autoplay = false
@@ -161,6 +162,23 @@ final class FilmView: ExpoView {
       skipping = false
       tell("time-pos", engine.currentTime)
       tell("ready")
+    }
+  }
+
+  /// In the background the engine lets go of the picture. It stays paused until someone presses play.
+  private func restore() {
+    guard let engine, settled, engine.needsForegroundVideoRestore else { return }
+    let mine = turn
+    skipping = true
+    Task {
+      do {
+        try await engine.reloadAtCurrentPosition()
+        guard mine == turn else { return }
+        skipping = false
+        if !paused { engine.play() }
+        tell("ready")
+      } catch is CancellationError {
+      } catch { if mine == turn { fail(engine.errorInfo, "\(error)") } }
     }
   }
 
