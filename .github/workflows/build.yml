@@ -23,7 +23,10 @@ jobs:
         with: {path: packages, key: "packages-${{hashFiles('app.config.ts')}}", restore-keys: packages-}
       - name: Make the project
         run: |
-          npm ci && npm run check && npm test && npx expo prebuild -p ios --no-install
+          npm ci
+          # Expo's code needs a newer Xcode than 26.3 in one place: that one doesn't let a pointer go into this closure, so its address goes in instead.
+          perl -pi -e 's/^(\s*)nonisolated\(unsafe\) let slot = buffer\.baseAddress!$/$&\n$1let place = UInt(bitPattern: slot)/; s/encode\(JavaScriptValue\.Slot\(slot\), runtime\)/encode(JavaScriptValue.Slot(UnsafeMutablePointer<facebook.jsi.Value>(bitPattern: place)!), runtime)/' node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift
+          npm run check && npm test && npx expo prebuild -p ios --no-install
           (cd ios && pod install) > pods.txt 2>&1 || { tail -40 pods.txt; tail -8 pods.txt | sed 's/^/::error::/'; exit 1; }
       - name: Choose Xcode
         run: |
