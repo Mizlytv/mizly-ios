@@ -1,0 +1,26 @@
+# Mizly for iPhone and iPad
+
+[Mizly](https://github.com/Mizlytv/Mizly) full screen, with a player of its own. It opens `app.mizly.org`, where anyone can make an account. Any other Mizly works too. **It's being made: there is nothing to install yet.**
+
+Films play in [AetherEngine](https://github.com/superuser404notfound/AetherEngine), straight from your media server: MKV files as they are, H.265, AV1, HDR10, Dolby Vision, TrueHD and DTS. It needs iOS 17.4 or newer.
+
+## Build it yourself
+
+With Node 24, Xcode 27 and CocoaPods:
+
+```
+npm ci
+npx expo run:ios --configuration Release
+```
+
+- `src/App.tsx`: the address screen, links, and what Mizly's page may ask of the app
+- `src/page.ts`: what the app adds to Mizly's page
+- `src/home.ts`, `src/address.ts`: servers at home, and which addresses are accepted. The same as in the [Android app](https://github.com/Mizlytv/Mizly-android)
+- `apple/MizlyPlayer.swift`: puts AetherEngine on the screen
+- `app.config.ts`: Expo makes the Xcode project from this
+
+GitHub builds every change to `main` and uses the app on a simulated iPhone (`test/run.ts`), against a real Mizly and a made-up Jellyfin.
+
+## License
+
+[MIT](LICENSE). The app includes AetherEngine 7.87.0 (LGPL 3.0 with an App Store exception, [source](https://github.com/superuser404notfound/AetherEngine/tree/7.87.0)), and through it [FFmpeg](https://github.com/superuser404notfound/FFmpegBuild) (LGPL 2.1), dav1d, zimg, libzvbi and [libdovi](https://github.com/quietvoid/dovi_tool).
