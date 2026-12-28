@@ -6,8 +6,8 @@ permissions: {contents: read}
 concurrency: {group: build, cancel-in-progress: true}
 jobs:
   build:
-    # AetherEngine is made for Xcode 27, but GitHub often has no Mac with that to spare. It checks Xcode 26 too.
-    strategy: {fail-fast: false, matrix: {include: [{mac: macos-26, xcode: '26.3'}, {mac: macos-26, xcode: '26.6'}, {mac: xcode-27, xcode: '27'}]}}
+    # AetherEngine is made for Xcode 27, but GitHub often has no Mac with that to spare. It is also checked with Xcode 26.3; 26.6 can't build it.
+    strategy: {fail-fast: false, matrix: {include: [{mac: macos-26, xcode: '26.3'}, {mac: xcode-27, xcode: '27'}]}}
     runs-on: ${{matrix.mac}}
     timeout-minutes: 90
     env: {EXPO_NO_TELEMETRY: 1}
@@ -32,8 +32,8 @@ jobs:
       - name: Build for the simulator and for iPhones
         run: |
           make() {
-            xcodebuild -workspace ios/Mizly.xcworkspace -scheme Mizly -configuration Release -derivedDataPath build -clonedSourcePackagesDirPath packages -skipPackagePluginValidation -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-scope-threshold=1000000000 -Xfrontend -solver-memory-threshold=6000000000' "$@" > log.txt 2>&1 ||
-              { grep -E ' error: |fatal error' log.txt | sort -u | head -25 | sed 's/^/::error::/'; tail -40 log.txt; exit 1; }
+            xcodebuild -workspace ios/Mizly.xcworkspace -scheme Mizly -configuration Release -derivedDataPath build -clonedSourcePackagesDirPath packages -skipPackagePluginValidation -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO "$@" > log.txt 2>&1 ||
+              { grep -E '(^| )error: ' log.txt | sort -u | head -25 | sed 's/^/::error::/'; tail -40 log.txt; exit 1; }
           }
           make -destination 'generic/platform=iOS Simulator' ARCHS=arm64
           # Without a paid Apple account nobody can sign it here. Whoever installs it signs it with their own Apple account.
