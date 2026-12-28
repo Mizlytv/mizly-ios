@@ -6,7 +6,9 @@ permissions: {contents: read}
 concurrency: {group: build, cancel-in-progress: true}
 jobs:
   build:
-    runs-on: xcode-27   # AetherEngine needs Xcode 27
+    # AetherEngine is made for Xcode 27, but GitHub often has no Mac with that to spare. It checks Xcode 26 too.
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, xcode-27]}}
+    runs-on: ${{matrix.mac}}
     timeout-minutes: 90
     env: {EXPO_NO_TELEMETRY: 1}
     steps:
@@ -18,11 +20,12 @@ jobs:
       - uses: actions/setup-go@v7
         with: {go-version: stable, cache: false}
       - uses: actions/cache@v6
-        with: {path: packages, key: "packages-${{hashFiles('app.config.ts')}}", restore-keys: packages-}
+        with: {path: packages, key: "packages-${{matrix.mac}}-${{hashFiles('app.config.ts')}}", restore-keys: "packages-${{matrix.mac}}-"}
       - name: Make the project
         run: |
           npm ci && npm run check && npm test && npx expo prebuild -p ios --no-install
           (cd ios && pod install) > pods.txt 2>&1 || { tail -40 pods.txt; tail -8 pods.txt | sed 's/^/::error::/'; exit 1; }
+      - run: xcodebuild -version
       - name: Build for the simulator and for iPhones
         run: |
           make() {
@@ -35,7 +38,7 @@ jobs:
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Mizly.app Payload/ && zip -qry mizly.ipa Payload
           echo "::notice::$(stat -f %z mizly.ipa) bytes, with $(ls Payload/Mizly.app/Frameworks | tr '\n' ' ')"
       - uses: actions/upload-artifact@v7
-        with: {name: ipa, path: mizly.ipa}
+        with: {name: "ipa-${{matrix.mac}}", path: mizly.ipa}
       - name: Use the app on an iPhone simulator
         run: |
           brew install -q ffmpeg > /dev/null 2>&1 || brew install ffmpeg
@@ -46,4 +49,4 @@ jobs:
           node test/run.ts || { xcrun simctl spawn booted log show --last 10m --predicate 'process == "Mizly"' --style compact 2>/dev/null | grep -iE 'aether|error|fault' | tail -40; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
-        with: {name: pictures, path: "test/pictures/*.png"}
+        with: {name: "pictures-${{matrix.mac}}", path: "test/pictures/*.png"}
