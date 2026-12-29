@@ -1,8 +1,13 @@
 # Mizly for iPhone and iPad
 
-Your own Plex, Jellyfin, Emby and Silo in one app. There is no login: [Mizly](https://github.com/Mizlytv/Mizly) itself runs inside the app, and your servers and settings stay on your device. **It's being made: there is nothing to install yet.**
+Your own Plex, Jellyfin, Emby and Silo in one app. There is no login: [Mizly](https://github.com/Mizlytv/Mizly) itself runs inside the app, and your servers and settings stay on your device.
 
 Films play in [AetherEngine](https://github.com/superuser404notfound/AetherEngine), straight from your media server: MKV files as they are, H.265, AV1, HDR10, Dolby Vision, TrueHD and DTS. It needs iOS 17.4 or newer.
+
+## Install
+
+[Mizly-iphone.ipa](https://github.com/Mizlytv/mizly-ios/releases/latest/download/Mizly-iphone.ipa) isn't signed, so a tap doesn't install it. Put it on your iPhone or iPad from a computer with an app such as
+[AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) and your own Apple account. With a free account it runs for 7 days, and then has to be renewed.
 
 ## Build it yourself
 

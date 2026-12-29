@@ -61,3 +61,19 @@ jobs:
       # Small, in the log, for whoever can't download them.
       - if: always()
         run: for n in welcome home title film player disc; do f=test/pictures/iphone-$n.png; [ -f $f ] && sips -Z 520 -s format jpeg -s formatOptions 55 $f --out s.jpg > /dev/null && echo "PICTURE $n $(base64 -i s.jpg)"; done; true
+  # Only what passed the test. A version stays as it was published: a new number in package.json makes a new one.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: ipa}
+      - run: |
+          v=v$(jq -r .version package.json)
+          gh release view "$v" >/dev/null 2>&1 && { echo "$v is already out"; exit 0; }
+          mv mizly.ipa Mizly-iphone.ipa
+          gh release create "$v" Mizly-iphone.ipa --latest --target "$GITHUB_SHA" --title "Mizly ${v#v}" \
+            --notes "The first Mizly for iPhone and iPad, with iOS 17.4 or newer. No account needed: it runs on your own device and connects to your Plex, Jellyfin, Emby and Silo. So far it was only tried on a simulated iPhone. The file isn't signed, so install it from a computer with an app such as AltStore or Sideloadly and your own Apple account. With a free one, it has to be renewed every 7 days."
