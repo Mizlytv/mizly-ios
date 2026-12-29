@@ -6,8 +6,10 @@ permissions: {contents: read}
 concurrency: {group: build, cancel-in-progress: true}
 jobs:
   build:
-    # AetherEngine is checked with Xcode 26.3, and 26.6 can't build it. GitHub often has no Mac with Xcode 27 to spare.
-    runs-on: macos-26
+    # AetherEngine is checked with Xcode 26.3, and 26.6 can't build it. GitHub is often short of Macs, so both kinds that have it are asked, and one is enough.
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, macos-15]}}
+    runs-on: ${{matrix.mac}}
+    outputs: {works: "${{steps.works.outputs.works}}"}
     timeout-minutes: 90
     env: {EXPO_NO_TELEMETRY: 1}
     steps:
@@ -47,7 +49,7 @@ jobs:
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Mizly.app Payload/ && zip -qry mizly.ipa Payload
           echo "::notice::$(stat -f %z mizly.ipa) bytes, with $(ls Payload/Mizly.app/Frameworks | tr '\n' ' ')"
       - uses: actions/upload-artifact@v7
-        with: {name: ipa, path: mizly.ipa}
+        with: {name: "ipa-${{matrix.mac}}", path: mizly.ipa}
       - name: Use the app on an iPhone simulator
         run: |
           brew install -q ffmpeg > /dev/null 2>&1 || brew install ffmpeg
@@ -55,22 +57,25 @@ jobs:
           xcrun simctl boot $phone && xcrun simctl bootstatus $phone -b > /dev/null
           xcrun simctl install booted build/Build/Products/Release-iphonesimulator/Mizly.app
           node test/run.ts || { xcrun simctl spawn booted log show --last 10m --predicate 'process == "Mizly"' --style compact 2>/dev/null | grep -iE 'aether|error|fault' | tail -40; exit 1; }
+      - id: works
+        run: echo "works=${{matrix.mac}}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         if: always()
-        with: {name: pictures, path: "test/pictures/*.png"}
+        with: {name: "pictures-${{matrix.mac}}", path: "test/pictures/*.png"}
       # Small, in the log, for whoever can't download them.
       - if: always()
         run: for n in welcome home title film player disc; do f=test/pictures/iphone-$n.png; [ -f $f ] && sips -Z 520 -s format jpeg -s formatOptions 55 $f --out s.jpg > /dev/null && echo "PICTURE $n $(base64 -i s.jpg)"; done; true
   # Only what passed the test. A version stays as it was published: a new number in package.json makes a new one.
   publish:
     needs: build
+    if: always() && needs.build.outputs.works
     runs-on: ubuntu-24.04
     permissions: {contents: write}
     env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: {name: ipa}
+        with: {name: "ipa-${{needs.build.outputs.works}}"}
       - run: |
           v=v$(jq -r .version package.json)
           gh release view "$v" >/dev/null 2>&1 && { echo "$v is already out"; exit 0; }
