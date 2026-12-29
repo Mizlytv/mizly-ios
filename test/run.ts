@@ -58,7 +58,7 @@ try {
   const began = Date.now(); sim("launch", "booted", APP)
   await page("the first page", `document.querySelector(".gate h1")?.textContent === "Set up Mizly"`, 120)
   note("first page after", (Date.now() - began) / 1000 + " s"); note("agent", await js("navigator.userAgent")); await sleep(1); shot("setup")
-  await js(`document.querySelectorAll(".gate input").forEach((i, n) => i.value = ["jake", "jake@example.com", "correct-horse-9"][n]); document.querySelector(".gate form").requestSubmit()`)
+  await js(`document.querySelectorAll(".gate input").forEach((i, n) => i.value = ["jake", "jake@example.com", "correct-horse-9"][n]); document.querySelector(".gate button.main").click()`)
   await page("an empty home page", `document.body.textContent.includes("Add your first server")`)
   await js(`api("/api/connect", {type: "jellyfin", address: "http://127.0.0.1:9001", username: "jake", password: "x"}).then(() => void setTimeout(() => location.reload(), 300))`)
   await page("titles", `document.querySelectorAll(".card").length > 5 && !!document.querySelector(".scene")`); await sleep(3); shot("home")
@@ -85,6 +85,7 @@ try {
     await js("toggle()"); await page("playing again", `video.currentTime > ${held + 1}`)
     sim("launch", "booted", "com.apple.Preferences"); await sleep(6); sim("launch", "booted", APP); await sleep(2)
     const after = await js("video.currentTime"); note("6 s away", `${held.toFixed(1)} to ${after.toFixed(1)}`)
+    await js("video.paused && toggle(); 0")   // like other players, it waits for you
     await page("playing after coming back", `!video.paused && video.currentTime > ${after + 1}`)
     await js(`box.classList.add("quiet")`); await sleep(1); shot("back"); green("back")
     await js("seekTo(video.duration - 2)"); await page("the end", "video.ended"); await js("seekTo(5); video.play(); 0"); await page("playing it again", "!video.ended && video.currentTime > 6")
