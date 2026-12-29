@@ -3,5 +3,7 @@ node_modules/
 /ios/
 /build/
 /packages/
+/vendor/
 test/pictures/
 *.ipa
+/mizly/

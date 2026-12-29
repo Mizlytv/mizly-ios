@@ -4,16 +4,18 @@ import {version} from "./package.json"
 
 // Expo makes the Xcode project from this file, so it isn't kept here. The one Swift file talks to the player.
 
-/** AetherEngine comes as a Swift package, which Expo has no setting for. */
-const withAether: ConfigPlugin = config => withXcodeProject(config, c => {
+/** AetherEngine comes as a Swift package, and Mizly itself as a framework from apple/core.sh. Expo has no setting for either. */
+const withParts: ConfigPlugin = config => withXcodeProject(config, c => {
   const all = c.modResults.hash.project.objects, own = c.modResults.getFirstTarget()
   const add = (kind: string, id: string, name: string, value: object) => { (all[kind] ??= {})[id] = {isa: kind, ...value}; all[kind][id + "_comment"] = name; return {value: id, comment: name} }
   const from = add("XCRemoteSwiftPackageReference", "AE7E00000000000000000001", "AetherEngine", {repositoryURL: '"https://github.com/superuser404notfound/AetherEngine"', requirement: {kind: "exactVersion", version: "7.87.0"}})
   const product = add("XCSwiftPackageProductDependency", "AE7E00000000000000000002", "AetherEngine", {package: from.value, productName: "AetherEngine"})
   const linked = add("PBXBuildFile", "AE7E00000000000000000003", "AetherEngine in Frameworks", {productRef: product.value})
+  const core = add("PBXFileReference", "AE7E00000000000000000004", "MizlyCore.xcframework", {lastKnownFileType: "wrapper.xcframework", path: "../vendor/MizlyCore.xcframework", sourceTree: "SOURCE_ROOT"})
+  const inside = add("PBXBuildFile", "AE7E00000000000000000005", "MizlyCore.xcframework in Frameworks", {fileRef: core.value})
   const project = c.modResults.getFirstProject().firstProject, target = all.PBXNativeTarget[own.uuid]
   ;(project.packageReferences ??= []).push(from); (target.packageProductDependencies ??= []).push(product)
-  c.modResults.pbxFrameworksBuildPhaseObj(own.uuid).files.push(linked)
+  c.modResults.pbxFrameworksBuildPhaseObj(own.uuid).files.push(linked, inside)
   return c
 })
 
@@ -41,4 +43,4 @@ const config: ExpoConfig = {
   },
   experiments: {inlineModules: {watchedDirectories: ["apple"]}},   // built into the app itself, next to the Swift package it needs
 }
-export default withAether(config)
+export default withParts(config)

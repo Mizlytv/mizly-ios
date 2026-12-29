@@ -13,13 +13,3 @@ export function addressOf(text: string | null | undefined): string | null {
   if (!/^https?$/.test(scheme) || !HOST.test(host) || Number(port) > 65535) return null
   return `${scheme}://${host.toLowerCase()}${!port || Number(port) === (scheme === "https" ? 443 : 80) ? "" : ":" + Number(port)}`
 }
-
-/** Where Mizly answers, after any redirects, or null if something else does. Throws when nothing answers. */
-export async function findMizly(address: string): Promise<string | null> {
-  const late = new AbortController(), timer = setTimeout(() => late.abort(), 8000)
-  try {
-    const answer = await fetch(address + "/api/auth/options", {signal: late.signal})
-    const options = answer.ok ? await answer.json().catch(() => null) : null
-    return options && "setup" in options ? addressOf(answer.url) : null
-  } finally { clearTimeout(timer) }
-}

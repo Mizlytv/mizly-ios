@@ -1,6 +1,5 @@
-// What the test watches: made-up films, a made-up Jellyfin with them on port 9001, a made-up Emby on 9002, and a real Mizly.
-// Expects a built ./mizly/mizly and ffmpeg.
-import {execFileSync, spawn} from "node:child_process"
+// What the test watches: made-up films, a made-up Jellyfin with them on port 9001, and a made-up Emby on 9002. Expects ffmpeg.
+import {execFileSync} from "node:child_process"
 import {createServer} from "node:http"
 import {mkdtempSync, readFileSync} from "node:fs"
 import {writeFile} from "node:fs/promises"
@@ -46,5 +45,3 @@ createServer((req, res) => {
   json({Items: []})
 }).listen(9001)
 createServer((_, res) => res.setHeader("Content-Type", "application/json").end(`{"ServerName":"Attic","Version":"4.9","Id":"x"}`)).listen(9002)
-const data = mkdtempSync(tmpdir() + "/data-")
-export const startMizly = (port = "8000") => spawn("./mizly", {cwd: "mizly", env: {...process.env, DATA_DIR: data, PORT: port}, stdio: "inherit"})

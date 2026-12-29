@@ -2,6 +2,7 @@ internal import AetherEngine
 internal import AVFoundation
 internal import Combine
 internal import ExpoModulesCore   // like in the list of modules that Expo writes
+internal import MizlyCore
 internal import UIKit
 
 /// The only part of the app that isn't TypeScript: it puts AetherEngine on the screen, does what Mizly's page asks, and tells it what happens.
@@ -9,6 +10,18 @@ internal import UIKit
 final class MizlyPlayer: Module {
   func definition() -> ModuleDefinition {
     Name("MizlyPlayer")
+
+    // Mizly itself runs in this app (ios.go in its own project). It keeps its things in a folder that doesn't go into backups, because the keys to media servers are in there.
+    AsyncFunction("door") { () -> String in
+      var folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("mizly")
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      var values = URLResourceValues(); values.isExcludedFromBackup = true; try folder.setResourceValues(values)
+      let path = strdup(folder.path), said = MizlyOpen(path)
+      defer { free(path); free(said) }
+      let at = said.map { String(cString: $0) } ?? "!"
+      if at.hasPrefix("!") { throw NoMizly(errorDescription: String(at.dropFirst())) }
+      return at
+    }
 
     View(FilmView.self) {
       Events("onHeard")
@@ -18,6 +31,8 @@ final class MizlyPlayer: Module {
     }
   }
 }
+
+struct NoMizly: LocalizedError { let errorDescription: String? }
 
 final class FilmView: ExpoView {
   let onHeard = EventDispatcher()

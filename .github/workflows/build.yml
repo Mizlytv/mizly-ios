@@ -6,9 +6,8 @@ permissions: {contents: read}
 concurrency: {group: build, cancel-in-progress: true}
 jobs:
   build:
-    # AetherEngine is made for Xcode 27, but GitHub often has no Mac with that to spare. It is also checked with Xcode 26.3; 26.6 can't build it.
-    strategy: {fail-fast: false, matrix: {include: [{mac: macos-26, xcode: '26.3'}, {mac: xcode-27, xcode: '27'}]}}
-    runs-on: ${{matrix.mac}}
+    # AetherEngine is checked with Xcode 26.3, and 26.6 can't build it. GitHub often has no Mac with Xcode 27 to spare.
+    runs-on: macos-26
     timeout-minutes: 90
     env: {EXPO_NO_TELEMETRY: 1}
     steps:
@@ -31,7 +30,11 @@ jobs:
       - name: Choose Xcode
         run: |
           ls -d /Applications/Xcode*
-          x=$(ls -d /Applications/Xcode_${{matrix.xcode}}*.app | sort | tail -1) && sudo xcode-select -s "$x"; xcodebuild -version
+          x=$(ls -d /Applications/Xcode_26.3*.app | sort | tail -1) && sudo xcode-select -s "$x"; xcodebuild -version
+      - name: Make the Mizly that goes inside
+        run: |
+          (cd mizly && npm ci --prefix ui && npm run build --prefix ui) > /dev/null
+          bash apple/core.sh mizly 2>&1 | tee core.txt || { grep -E 'error|cannot|undefined' core.txt | head -9 | sed 's/^/::error::/'; exit 1; }
       - name: Build for the simulator and for iPhones
         run: |
           make() {
@@ -44,15 +47,17 @@ jobs:
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Mizly.app Payload/ && zip -qry mizly.ipa Payload
           echo "::notice::$(stat -f %z mizly.ipa) bytes, with $(ls Payload/Mizly.app/Frameworks | tr '\n' ' ')"
       - uses: actions/upload-artifact@v7
-        with: {name: "ipa-${{matrix.xcode}}", path: mizly.ipa}
+        with: {name: ipa, path: mizly.ipa}
       - name: Use the app on an iPhone simulator
         run: |
           brew install -q ffmpeg > /dev/null 2>&1 || brew install ffmpeg
-          (cd mizly && npm ci --prefix auth --omit=dev && npm ci --prefix ui && npm run build --prefix ui && go build -o mizly .) > /dev/null
           phone=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67] Pro \([0-9A-F-]{36}\)' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot $phone && xcrun simctl bootstatus $phone -b > /dev/null
           xcrun simctl install booted build/Build/Products/Release-iphonesimulator/Mizly.app
           node test/run.ts || { xcrun simctl spawn booted log show --last 10m --predicate 'process == "Mizly"' --style compact 2>/dev/null | grep -iE 'aether|error|fault' | tail -40; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
-        with: {name: "pictures-${{matrix.xcode}}", path: "test/pictures/*.png"}
+        with: {name: pictures, path: "test/pictures/*.png"}
+      # Small, in the log, for whoever can't download them.
+      - if: always()
+        run: for n in welcome home title film player disc; do f=test/pictures/iphone-$n.png; [ -f $f ] && sips -Z 520 -s format jpeg -s formatOptions 55 $f --out s.jpg > /dev/null && echo "PICTURE $n $(base64 -i s.jpg)"; done; true

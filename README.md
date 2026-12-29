@@ -1,25 +1,27 @@
 # Mizly for iPhone and iPad
 
-[Mizly](https://github.com/Mizlytv/Mizly) full screen, with a player of its own. It opens `app.mizly.org`, where anyone can make an account. Any other Mizly works too. **It's being made: there is nothing to install yet.**
+Your own Plex, Jellyfin, Emby and Silo in one app. There is no login: [Mizly](https://github.com/Mizlytv/Mizly) itself runs inside the app, and your servers and settings stay on your device. **It's being made: there is nothing to install yet.**
 
 Films play in [AetherEngine](https://github.com/superuser404notfound/AetherEngine), straight from your media server: MKV files as they are, H.265, AV1, HDR10, Dolby Vision, TrueHD and DTS. It needs iOS 17.4 or newer.
 
 ## Build it yourself
 
-With Node 24, Xcode 27 and CocoaPods:
+With Node 24, Go, Xcode 26.3 or 27, and CocoaPods:
 
 ```
 npm ci
+git clone https://github.com/Mizlytv/Mizly mizly && (cd mizly && npm ci --prefix ui && npm run build --prefix ui) && bash apple/core.sh mizly
 npx expo run:ios --configuration Release
 ```
 
-- `src/App.tsx`: the address screen, links, and what Mizly's page may ask of the app
+- `src/App.tsx`: starts Mizly, shows its page, and does what the page may ask of the app
+- `apple/core.sh`: makes Mizly into something Swift can call
 - `src/page.ts`: what the app adds to Mizly's page
 - `src/home.ts`, `src/address.ts`: servers at home, and which addresses are accepted. The same as in the [Android app](https://github.com/Mizlytv/Mizly-android)
 - `apple/MizlyPlayer.swift`: puts AetherEngine on the screen
 - `app.config.ts`: Expo makes the Xcode project from this
 
-GitHub builds every change to `main` and uses the app on a simulated iPhone (`test/run.ts`), against a real Mizly and a made-up Jellyfin.
+GitHub builds every change to `main` and uses the app on a simulated iPhone (`test/run.ts`), against a made-up Jellyfin.
 
 ## License
 

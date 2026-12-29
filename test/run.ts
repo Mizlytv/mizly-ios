@@ -1,8 +1,8 @@
-// Uses the real app on a running iPhone simulator, against a real Mizly and a made-up Jellyfin: node test/run.ts
-// Expects the simulator to be booted with the app installed, a built ./mizly/mizly, and ffmpeg.
+// Uses the real app on a running iPhone simulator, against a made-up Jellyfin: node test/run.ts
+// Expects the simulator to be booted with the app installed, and ffmpeg. A simulator shares the Mac's network, so the Mizly inside the app answers here too.
 import {createServer, request} from "node:http"
-import {mkdirSync, writeFileSync} from "node:fs"
-import {run, startMizly} from "./den.ts"
+import {mkdirSync} from "node:fs"
+import {run} from "./den.ts"
 
 const APP = "io.github.jakethesnkae.mizly", pictures = new URL("pictures/", import.meta.url).pathname, notes: string[] = [], problems: string[] = []
 mkdirSync(pictures, {recursive: true})
@@ -30,7 +30,7 @@ createServer((req, res) => {
     return next ? give(next) : void (asked = give)
   }
   if (req.url === "/test/did") { let text = ""; req.on("data", d => text += d).on("end", () => { const {got, error} = JSON.parse(text), w = busy; busy = null; res.end(); error ? w?.no(Error(error)) : w?.ok(got) }); return }
-  const page = req.url === "/", to = request({port: 8010, path: req.url, method: req.method, headers: page ? {...req.headers, "accept-encoding": "identity", "if-none-match": ""} : req.headers}, from => {
+  const page = req.url === "/", to = request({port: 48842, path: req.url, method: req.method, headers: page ? {...req.headers, "accept-encoding": "identity", "if-none-match": ""} : req.headers}, from => {
     const headers = {...from.headers}; delete headers["content-security-policy"]
     if (!page) { res.writeHead(from.statusCode!, headers); return void from.pipe(res) }
     delete headers["content-length"]; delete headers.etag; let html = ""
@@ -50,16 +50,15 @@ const white = (name: string, from: number) => pixels(name, `crop=iw:ih*0.3:0:ih*
 const green = (name: string) => { const [r, g, b] = pixels(name, "crop=8:8:iw/2:ih/2,scale=1:1,format=rgb24"); note(name, `${r},${g},${b}`); if (!(g > 110 && r < 90 && b < 110)) throw Error("the film isn't on the screen") }
 
 try {
-  let mizly = startMizly("8010")
-  await until("Mizly", async () => (await fetch("http://127.0.0.1:8010/api/auth/options")).ok)
-  // The address someone would have typed the first time
-  const settings = `${sim("get_app_container", "booted", APP, "data").trim()}/Library/Application Support/${APP}/RCTAsyncLocalStorage_V1`
-  mkdirSync(settings, {recursive: true}); writeFileSync(settings + "/manifest.json", JSON.stringify({server: "http://127.0.0.1:8000"}))
-  const began = Date.now(); sim("launch", "booted", APP)
-  await page("the first page", `document.querySelector(".gate h1")?.textContent === "Set up Mizly"`, 120)
-  note("first page after", (Date.now() - began) / 1000 + " s"); note("agent", await js("navigator.userAgent")); await sleep(1); shot("setup")
-  await js(`document.querySelectorAll(".gate input").forEach((i, n) => i.value = ["jake", "jake@example.com", "correct-horse-9"][n]); document.querySelector(".gate button.main").click()`)
-  await page("an empty home page", `document.body.textContent.includes("Add your first server")`)
+  // As people have it
+  sim("launch", "booted", APP); await until("the Mizly inside", async () => (await fetch("http://127.0.0.1:48842/healthz")).ok, 120); await sleep(12); shot("welcome")
+  if (white("welcome", .1) + white("welcome", .4) < 300) throw Error("the welcome screen is empty")
+  if ((await fetch("http://127.0.0.1:48842/api/home")).status !== 401) throw Error("anyone on this device can look in")
+  sim("terminate", "booted", APP)
+  // The same, with the hands in between
+  const began = Date.now(); sim("launch", "booted", APP, "-test", "http://127.0.0.1:8000")
+  await page("the first page", `!!document.querySelector(".first h1")`, 120)
+  note("first page after", (Date.now() - began) / 1000 + " s"); note("agent", await js("navigator.userAgent"))
   await js(`api("/api/connect", {type: "jellyfin", address: "http://127.0.0.1:9001", username: "jake", password: "x"}).then(() => void setTimeout(() => location.reload(), 300))`)
   await page("titles", `document.querySelectorAll(".card").length > 5 && !!document.querySelector(".scene")`); await sleep(3); shot("home")
 
@@ -103,14 +102,10 @@ try {
     const words = white("subtitles", .35); note("page subtitle", words + " white dots"); if (words < 300) throw Error("no subtitles on screen")
     await close()
   })
-  // Mizly is off, then on again, and the sign-in is still there
-  await part("without Mizly", async () => {
-    sim("terminate", "booted", APP); mizly.kill(); await sleep(2)
-    sim("launch", "booted", APP); await sleep(6); shot("lost")
-    sim("terminate", "booted", APP); mizly = startMizly("8010"); await until("Mizly", async () => (await fetch("http://127.0.0.1:8010/api/auth/options")).ok)
-    sim("launch", "booted", APP); await page("still signed in", `document.querySelectorAll(".card").length > 5`, 60)
+  await part("starting again", async () => {
+    sim("terminate", "booted", APP); await sleep(2); sim("launch", "booted", APP, "-test", "http://127.0.0.1:8000")
+    await page("everything remembered", `document.querySelectorAll(".card").length > 5`, 60)
   })
-  mizly.kill()
   console.log("::notice::" + notes.join("%0A"))
   if (problems.length) throw Error(problems.join("\n"))
   process.exit()
