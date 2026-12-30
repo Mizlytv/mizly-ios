@@ -34,7 +34,7 @@ export default function App() {
   /** Goes to the room once the page is there. It asks for a name first, so nobody joins by just opening a link. */
   const join = () => { if (room.current && there.current) { web.current?.injectJavaScript(`location.hash = "#/party/${room.current}"; true`); room.current = "" } }
   useEffect(() => {
-    const follow = (link: string | null) => { if (roomIn(link)) { room.current = roomIn(link); join() } }
+    const follow = (link: string | null | undefined) => { if (roomIn(link)) { room.current = roomIn(link); join() } }
     void Linking.getInitialURL().then(follow).catch(() => {})
     const s = Linking.addEventListener("url", e => follow(e.url))
     return () => s.remove()
