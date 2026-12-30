@@ -4,7 +4,7 @@ import {AppState, Image, Linking, Pressable, ScrollView, Settings, Share, Status
 import {SafeAreaProvider, SafeAreaView} from "react-native-safe-area-context"
 import {WebView} from "react-native-webview"
 import {version} from "../package.json"
-import {addressOf} from "./address"
+import {addressOf, roomIn} from "./address"
 import {carry, home, who} from "./home"
 import {PAGE} from "./page"
 import {door, Film, type FilmPlayer} from "./player"
@@ -15,6 +15,7 @@ export default function App() {
   const [lost, setLost] = useState("")
   const [wide, setWide] = useState(false)   // the player fills the screen, bars and all
   const web = useRef<WebView<object>>(null), film = useRef<FilmPlayer>(null), page = useRef(""), inside = useRef("")
+  const room = useRef(""), there = useRef(false)   // a room somebody was invited to, and whether the page is there to show it
   const server = addressOf(at?.url)
 
   /** Starts Mizly. After a while in the background it can need another address, and then the page starts afresh. */
@@ -27,6 +28,15 @@ export default function App() {
   useEffect(() => {
     void enter()
     const s = AppState.addEventListener("change", now => { if (now === "active") void enter() })
+    return () => s.remove()
+  }, [])
+
+  /** Goes to the room once the page is there. It asks for a name first, so nobody joins by just opening a link. */
+  const join = () => { if (room.current && there.current) { web.current?.injectJavaScript(`location.hash = "#/party/${room.current}"; true`); room.current = "" } }
+  useEffect(() => {
+    const follow = (link: string | null) => { if (roomIn(link)) { room.current = roomIn(link); join() } }
+    void Linking.getInitialURL().then(follow).catch(() => {})
+    const s = Linking.addEventListener("url", e => follow(e.url))
     return () => s.remove()
   }, [])
 
@@ -72,7 +82,8 @@ export default function App() {
         injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
         onMessage={e => { if (addressOf(e.nativeEvent.url) === server) command(e.nativeEvent.data) }}
         onNavigationStateChange={n => { page.current = n.url }}
-        onLoadStart={() => { film.current?.stop().catch(() => {}) }}
+        onLoad={e => { there.current = addressOf(e.nativeEvent.url) === server; join() }}
+        onLoadStart={() => { there.current = false; film.current?.stop().catch(() => {}) }}
         onError={e => setLost(e.nativeEvent.description)}
         onContentProcessDidTerminate={() => void enter(true)} renderError={() => <View style={look.ground} />}
         webviewDebuggingEnabled />{/* takes a cable and a Mac, and the owner's permission */}

@@ -13,3 +13,6 @@ export function addressOf(text: string | null | undefined): string | null {
   if (!/^https?$/.test(scheme) || !HOST.test(host) || Number(port) > 65535) return null
   return `${scheme}://${host.toLowerCase()}${!port || Number(port) === (scheme === "https" ? 443 : 80) ? "" : ":" + Number(port)}`
 }
+
+/** The code of a Watch together room in a link such as mizly:join/39A-7M3, from mizly.org/join, or "". Any web page can make one, so it's nothing but a code. */
+export const roomIn = (link: string | null | undefined) => link?.match(/^mizly:(?:\/\/)?join\/([a-z0-9]{3})-?([a-z0-9]{3})\/?$/i)?.slice(1).join("").toUpperCase() ?? ""
