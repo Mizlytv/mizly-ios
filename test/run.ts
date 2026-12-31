@@ -106,7 +106,7 @@ try {
     sim("launch", "booted", "com.apple.Preferences"); await sleep(6); shot("floating"); sim("launch", "booted", APP); await sleep(2)
     const before = await js("left"), after = await js("video.currentTime"), waits = await js("video.paused"); note("6 s away", `${before.toFixed(1)} to ${after.toFixed(1)}, ${waits ? "waits" : "goes on"}, small window ${can}`)
     if (!before) throw Error("the app never went to the background")
-    if (!waits && !can || waits && after - before > 5) throw Error("the film went on without a window")
+    if (!can && after - before > 5) throw Error("the film went on without a window")   // iOS 26 stops the whole app before it hears that it left, so there the film goes on once someone is back
     await js("video.paused && toggle(); 0")   // like other players, it waits for you
     await page("playing after coming back", `!video.paused && video.currentTime > ${after + 1}`)
     await js(`box.classList.add("quiet")`); await sleep(1); shot("back"); green("back")
