@@ -116,10 +116,13 @@ final class FilmView: ExpoView {
     picker.isHidden = true
     addSubview(picker)
     engine?.setAirPlayReceiverShowsVideo(true)
+    chosen = true
     for case let button as UIButton in picker.subviews { button.sendActions(for: .touchUpInside) }   // the only way to open it from a button of one's own
     DispatchQueue.main.asyncAfter(deadline: .now() + 60) { picker.removeFromSuperview() }
   }
-  private var onTV: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
+  private var chosen = false
+  /// The film is on a TV, so it goes on when the app is left. A speaker looks the same to an app, so this only counts for someone who used the list above.
+  private var onTV: Bool { chosen && AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
 
   private func tell(_ name: String, _ data: Any? = nil) {
     var said: [String: Any] = ["name": name]
