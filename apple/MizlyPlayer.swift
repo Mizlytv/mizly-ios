@@ -88,6 +88,7 @@ final class FilmView: ExpoView {
 
   func stop() {
     turn += 1
+    scan?.cancel(); scan = nil; scanner = nil
     clock?.invalidate(); clock = nil
     ears.removeAll()
     if film != nil { engine?.stop() }
@@ -173,9 +174,42 @@ final class FilmView: ExpoView {
     case "volume": volume = min(max(Float(value), 0), 1)
     case "mute": muted = value != 0
     case "time": skip(value)
+    case "zoom":
+      zoom = min(max(value, 1), 4)
+      UIView.animate(withDuration: 0.35) { self.place() }
+    case "glimpse": look()
     default: break
     }
     if settled { engine?.volume = muted ? 0 : volume }
+  }
+
+  // ---------- without borders
+  private var zoom = 1.0   // how much bigger than whole the picture shows. The page works that out
+  private var scanner: PictureAreaScanner?
+  private var scan: Task<Void, Never>?
+
+  private func place() {
+    screen.transform = .identity
+    screen.frame = bounds
+    screen.transform = CGAffineTransform(scaleX: zoom, y: zoom)
+  }
+
+  /// Looks for black bars that are part of the film, and tells the page how much of the height is picture. It looks ahead, so a taller scene is known before it comes.
+  private func look() {
+    guard let engine, let film, opened, scan == nil, engine.duration > 0, engine.sourceVideoHeight > 0, !film.url.contains(".m3u8"), let from = URL(string: film.url) else { return }
+    let mine = turn
+    scan = Task {
+      let area: PictureArea?
+      if let scanner { area = await scanner.advance(playhead: engine.currentTime) } else {
+        let shape = Double(engine.sourceVideoWidth) * Double(engine.sourceVideoPixelAspectRatio) / Double(engine.sourceVideoHeight)
+        let first = PictureAreaScanner(source: engine.makeFrameExtractor(url: from), duration: engine.duration, displayAspect: shape)
+        scanner = first
+        area = await first.firstPass()
+      }
+      guard mine == turn else { return }
+      scan = nil
+      if let area { tell("bars", Double(area.rect.height)) }
+    }
   }
 
   private func skip(_ to: Double) {
@@ -297,7 +331,7 @@ final class FilmView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    screen.frame = bounds
+    place()
     let size = CGSize(width: Double(engine?.sourceVideoWidth ?? 16) * (engine?.sourceVideoPixelAspectRatio ?? 1), height: Double(engine?.sourceVideoHeight ?? 9))
     let film = size.width > 0 && size.height > 0 ? AVMakeRect(aspectRatio: size, insideRect: bounds) : bounds
     if let drawing {   // a disc's canvas can be taller than a film whose bars were cut off
