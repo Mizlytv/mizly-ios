@@ -3,6 +3,7 @@ export const PAGE = `(() => {
   if (window.inMizlyApp) return
   window.inMizlyApp = true
   const say = what => ReactNativeWebView.postMessage(what)
+  window.mizlyCast = {look: () => say("casts"), airplay: () => say("airplay")}
   navigator.share = async ({url}) => say("share?" + encodeURIComponent(url))
   addEventListener("click", e => { const a = e.target.closest?.("a[href^='mizly:']"); if (a) { e.preventDefault(); say(a.href.slice(6)) } }, true)
   document.addEventListener("fullscreenchange", () => say(document.fullscreenElement ? "wide" : "any"))

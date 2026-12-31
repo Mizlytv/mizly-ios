@@ -1,8 +1,10 @@
 internal import AetherEngine
 internal import AVFoundation
+internal import AVKit
 internal import Combine
 internal import ExpoModulesCore   // like in the list of modules that Expo writes
 internal import MizlyCore
+internal import Network
 internal import UIKit
 
 /// The only part of the app that isn't TypeScript: it puts AetherEngine on the screen, does what Mizly's page asks, and tells it what happens.
@@ -23,8 +25,12 @@ final class MizlyPlayer: Module {
       return at
     }
 
+    // Chromecasts at home. Apple only lets the app itself look for them, and Mizly then does the rest.
+    AsyncFunction("casts") { () async -> [[String: String]] in await Around().look() }
+
     View(FilmView.self) {
       Events("onHeard")
+      AsyncFunction("airplay") { (view: FilmView) in MainActor.assumeIsolated { view.airplay() } }.runOnQueue(.main)
       AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in MainActor.assumeIsolated { view.load(url, start, audio, sub) } }.runOnQueue(.main)
       AsyncFunction("stop") { (view: FilmView) in MainActor.assumeIsolated { view.stop() } }.runOnQueue(.main)
       AsyncFunction("set") { (view: FilmView, name: String, value: Double) in MainActor.assumeIsolated { view.set(name, value) } }.runOnQueue(.main)
@@ -33,6 +39,40 @@ final class MizlyPlayer: Module {
 }
 
 struct NoMizly: LocalizedError { let errorDescription: String? }
+
+/// Hears which Chromecasts are on the network, and where.
+@MainActor final class Around {
+  private var found: [String: [String: String]] = [:]
+  private var asked: [String: NWConnection] = [:]
+
+  func look() async -> [[String: String]] {
+    let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_googlecast._tcp", domain: nil), using: NWParameters())
+    browser.browseResultsChangedHandler = { [weak self] all, _ in MainActor.assumeIsolated { for one in all { self?.ask(one) } } }
+    browser.start(queue: .main)
+    try? await Task.sleep(for: .seconds(3))
+    browser.cancel()
+    for line in asked.values { line.cancel() }
+    return Array(found.values)
+  }
+
+  /// Bonjour gives a name. Connecting for a moment tells the address behind it.
+  private func ask(_ one: NWBrowser.Result) {
+    guard case .bonjour(let about) = one.metadata, let id = about["id"], let name = about["fn"], asked[id] == nil else { return }
+    if let can = about["ca"].flatMap({ Int($0) }), can & 1 == 0 { return }   // a speaker has no picture
+    let way = NWParameters.tcp
+    (way.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+    let line = NWConnection(to: one.endpoint, using: way), model = about["md"] ?? ""
+    asked[id] = line
+    line.stateUpdateHandler = { [weak self, weak line] now in
+      MainActor.assumeIsolated {
+        guard case .ready = now, case .hostPort(let host, let port)? = line?.currentPath?.remoteEndpoint else { return }
+        self?.found[id] = ["id": id, "name": name, "model": model, "address": "\(host)".split(separator: "%")[0] + ":\(port)"]
+        line?.cancel()
+      }
+    }
+    line.start(queue: .main)
+  }
+}
 
 final class FilmView: ExpoView {
   let onHeard = EventDispatcher()
@@ -68,6 +108,18 @@ final class FilmView: ExpoView {
     app.publisher(for: UIApplication.didBecomeActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.away = false; self?.restore() }.store(in: &back)
     app.publisher(for: UIApplication.didEnterBackgroundNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.left() }.store(in: &back)
   }
+
+  /// Opens Apple's own list of TVs. Whoever picks one there wants the picture on it.
+  func airplay() {
+    let picker = AVRoutePickerView()
+    picker.prioritizesVideoDevices = true
+    picker.isHidden = true
+    addSubview(picker)
+    engine?.setAirPlayReceiverShowsVideo(true)
+    for case let button as UIButton in picker.subviews { button.sendActions(for: .touchUpInside) }   // the only way to open it from a button of one's own
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { picker.removeFromSuperview() }
+  }
+  private var onTV: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
 
   private func tell(_ name: String, _ data: Any? = nil) {
     var said: [String: Any] = ["name": name]
@@ -120,6 +172,8 @@ final class FilmView: ExpoView {
         engine.bind(view: screen)
         var options = LoadOptions()
         options.autoplay = false
+        options.prepareNativeSubtitles = true   // so they go along to a TV
+        options.transcodesVideoForAirPlayReceiver = true
         try await engine.load(url: from, startPosition: start > 0 ? start : nil, options: options)
         guard mine == turn else { return }
         try choose(engine, audio, sub)
@@ -232,7 +286,7 @@ final class FilmView: ExpoView {
     away = true
     let mine = turn
     let wait = { [weak self] in
-      guard let self, mine == turn, away, settled, !paused, window_?.isActive != true else { return }
+      guard let self, mine == turn, away, settled, !paused, window_?.isActive != true, !onTV else { return }
       set("pause", 1); tell("pause", true)
     }
     if window_ == nil { wait() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: wait) }   // the window may only just be opening

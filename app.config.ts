@@ -38,6 +38,7 @@ const config: ExpoConfig = {
       UISupportedInterfaceOrientations: SIDES.slice(0, 3), "UISupportedInterfaceOrientations~ipad": SIDES,
       NSAppTransportSecurity: {NSAllowsArbitraryLoads: true},   // many people run Mizly or a media server at home without a certificate
       NSLocalNetworkUsageDescription: "So films come straight from your media server when you're at home.",
+      NSBonjourServices: ["_googlecast._tcp"],   // Chromecasts
       UIBackgroundModes: ["audio"],   // what Apple asks for to let a film go on in a small window
       ITSAppUsesNonExemptEncryption: false,
     },
