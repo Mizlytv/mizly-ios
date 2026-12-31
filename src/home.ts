@@ -1,3 +1,5 @@
+import {names} from "./address"
+
 const PRIVATE = /^(https?:\/\/(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d+)+(:\d+)?(\/[\w./-]*)?|https:\/\/(10-\d+|192-168|172-(1[6-9]|2\d|3[01]))-\d+-\d+\.[0-9a-f]+\.plex\.direct(:\d+)?)$/i   // Plex has names for such addresses, for servers that only take secure connections
 const INFO = "/System/Info/Public"
 /** fetch that gives up in time. React Native has no AbortSignal.timeout. */
@@ -12,7 +14,7 @@ export function home(o: {type?: unknown, id?: unknown, tried?: unknown}): Promis
   if (!/^[\w-]{6,80}$/.test(id)) return Promise.resolve("")
   if (known && performance.now() - known.at < 60000) return known.found
   const first = (list: string[]) => new Promise<string>(ok => {
-    const tries = [...new Set(list)].filter(a => PRIVATE.test(a)).slice(0, 24).map(a => a.replace(/\/+$/, "")).map(a => get(a + path, 1500, r => r.text()).then(text => { if (text.includes(`"${id}"`)) ok(a) }, () => {}))
+    const tries = [...new Set(list)].filter(a => PRIVATE.test(a)).slice(0, 24).map(a => a.replace(/\/+$/, "")).map(a => get(a + path, 1500, r => r.text()).then(text => { if (names(text, id)) ok(a) }, () => {}))
     void Promise.all(tries).then(() => ok(""))
   })
   const found = first(tried)
