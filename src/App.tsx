@@ -15,11 +15,13 @@ export default function App() {
   const [lost, setLost] = useState("")
   const [wide, setWide] = useState(false)   // the player fills the screen, bars and all
   const web = useRef<WebView<object>>(null), film = useRef<FilmPlayer>(null), page = useRef(""), inside = useRef("")
+  const can = useRef(false)   // whether films may go on in a small window over other apps
   const room = useRef(""), there = useRef(false)   // a room somebody was invited to, and whether the page is there to show it
   const server = addressOf(at?.url)
 
   /** Starts Mizly. After a while in the background it can need another address, and then the page starts afresh. */
-  const enter = (again = false) => door().then(to => {
+  const enter = (again = false) => Promise.all([door(), floats()]).then(([to, small]) => {
+    can.current = small
     if (to === inside.current && !again) return
     inside.current = to; page.current = ""; setLost("")
     const test = Settings.get("test")   // the test puts itself in between: simctl launch … -test http://…
@@ -79,7 +81,7 @@ export default function App() {
       <WebView<object> key={at.turn} ref={web} source={{uri: at.url}} style={look.clear} containerStyle={look.clear}
         applicationNameForUserAgent={`MizlyApp/${version}+exo+home iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
         allowsInlineMediaPlayback allowsBackForwardNavigationGestures={!wide} mediaPlaybackRequiresUserAction={false}
-        injectedJavaScriptBeforeContentLoaded={`window.mizlyFloats = ${floats}; true`} injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
+        injectedJavaScriptBeforeContentLoaded={`window.mizlyFloats = ${can.current}; true`} injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
         onMessage={e => { if (addressOf(e.nativeEvent.url) === server) command(e.nativeEvent.data) }}
         onNavigationStateChange={n => { page.current = n.url }}
         onLoad={e => { there.current = addressOf(e.nativeEvent.url) === server; join() }}

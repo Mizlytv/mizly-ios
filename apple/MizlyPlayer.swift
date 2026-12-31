@@ -24,7 +24,7 @@ final class MizlyPlayer: Module {
     }
 
     // Whether a film can go on in a small window over other apps.
-    Constant("floats") { PictureInPictureSession.isSupported }
+    AsyncFunction("floats") { () -> Bool in MainActor.assumeIsolated { PictureInPictureSession.isSupported } }.runOnQueue(.main)
 
     View(FilmView.self) {
       Events("onHeard")

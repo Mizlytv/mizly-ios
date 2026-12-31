@@ -8,7 +8,7 @@ type FilmProps = ViewProps & {ref?: Ref<FilmPlayer>, onHeard(e: {nativeEvent: {n
 export const Film: ComponentType<FilmProps> = requireNativeView<FilmProps>("MizlyPlayer")
 
 /** Whether a film can go on in a small window over other apps. */
-export const floats = requireNativeModule<{floats: boolean}>("MizlyPlayer").floats
+export const floats = () => requireNativeModule<{floats(): Promise<boolean>}>("MizlyPlayer").floats()
 
 /** Starts the Mizly inside this app if it isn't running, and gives the address that lets the page in. */
 export const door = () => requireNativeModule<{door(): Promise<string>}>("MizlyPlayer").door()
