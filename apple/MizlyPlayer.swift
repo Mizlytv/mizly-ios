@@ -231,10 +231,11 @@ final class FilmView: ExpoView {
     guard UIApplication.shared.applicationState == .background else { return }
     away = true
     let mine = turn
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in   // the window may only just be opening
+    let wait = { [weak self] in
       guard let self, mine == turn, away, settled, !paused, window_?.isActive != true else { return }
       set("pause", 1); tell("pause", true)
     }
+    if window_ == nil { wait() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: wait) }   // the window may only just be opening
   }
 
   /// In the background the engine lets go of the picture. It stays paused until someone presses play.
