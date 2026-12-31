@@ -82,6 +82,11 @@ try {
     if (await js("typeof setWords === 'function'")) {
       await js(`setWords("wordSize", 200)`); await sleep(1); shot("words"); const huge = Math.max(white("words", .5), white("words", .6), white("words", .7)); note("subtitle, huge", huge + " white dots"); if (huge < words * 1.8) throw Error("subtitles didn't get bigger")
       await js(`setWords("wordSize", 100); setNight(true); 0`); await sleep(4); await page("playing in night mode", "!video.paused && video.readyState > 2"); const was = await js("video.currentTime"); await page("on and on", `video.currentTime > ${was + 1}`); note("night mode", await js(`JSON.stringify(aboutOwn().find(([n]) => n === "Audio")[1])`)); await js("setNight(false); 0"); await sleep(3); await page("and without", "!video.paused && video.readyState > 2")
+      if (await js(`typeof setLate === "function"`)) {   // the subtitle is there from the start, so a minute later it isn't yet
+        const dots = (name: string) => { shot(name); return Math.max(white(name, .5), white(name, .6), white(name, .7)) }
+        await js(`box.classList.add("quiet"); setLate("sub", 60); 0`); await sleep(2); const gone = dots("later"); await js(`setLate("sub", 0); 0`); await sleep(2); const there = dots("in time"); note("subtitle, a minute later and as it was", `${gone} and ${there} white dots`); if (gone > there / 2) throw Error("subtitles don't move")
+        await js(`setLate("audio", .5); 0`); await sleep(4); await page("playing with later sound", "!video.paused && video.readyState > 2"); const at = await js("video.currentTime"); await page("on and on", `video.currentTime > ${at + 1}`); await js(`setLate("audio", 0); 0`); await sleep(3); await page("and as it was", "!video.paused && video.readyState > 2")
+      }
     }
     const at = await js("video.currentTime")
     await js("skip(30)"); await page("a skip", `!video.seeking && video.currentTime > ${at + 30} && video.currentTime < ${at + 45}`)

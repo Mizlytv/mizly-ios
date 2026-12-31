@@ -64,12 +64,10 @@ export default function App() {
     else if (o.do === "set") film.current?.set(String(o.name), n(o.value)).catch(() => {})
   }
   const heard = (what: object) => { if (!!server && addressOf(page.current) === server) web.current?.injectJavaScript(`window.mizlyHear?.(${JSON.stringify(what)}); true`) }
-  const plex = (url: string) => /^https:\/\/([a-z0-9-]+\.)*plex\.tv$/.test(addressOf(url) ?? "")
   const mayOpen = (url: string) => {
     if (url.startsWith("mizly:")) { if (!!server && addressOf(page.current) === server) command(url.slice(6)); return false }
-    // Connecting Plex goes through its own site and comes back. That site also loads parts from elsewhere.
-    if (addressOf(url) === server || plex(url) || plex(page.current)) return true
-    if (addressOf(url)) Linking.openURL(url).catch(() => {})
+    if (addressOf(url) === server) return true
+    if (addressOf(url)) Linking.openURL(url).catch(() => {})   // the browser someone chose on this phone, also for Plex
     return false
   }
 
@@ -79,7 +77,7 @@ export default function App() {
       {/* The page is see-through while a film plays, and the film is behind it. */}
       <Film ref={film} style={StyleSheet.absoluteFill} pointerEvents="none" onHeard={e => e.nativeEvent.name === "floats" ? web.current?.injectJavaScript("window.mizlyFloats = true; true") : heard({name: e.nativeEvent.name, data: e.nativeEvent.data})} />
       <WebView<object> key={at.turn} ref={web} source={{uri: at.url}} style={look.clear} containerStyle={look.clear}
-        applicationNameForUserAgent={`MizlyApp/${version}+exo+home+zoom+words+night iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
+        applicationNameForUserAgent={`MizlyApp/${version}+exo+home+zoom+words+night+late+out iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
         allowsInlineMediaPlayback allowsBackForwardNavigationGestures={!wide} mediaPlaybackRequiresUserAction={false}
         injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
         onMessage={e => { if (addressOf(e.nativeEvent.url) === server) command(e.nativeEvent.data) }}

@@ -91,6 +91,8 @@ final class FilmView: ExpoView {
   private var ticks = 0
   private var paused = true
   private var speed: Float = 1
+  private var lateWords = 0.0           // seconds that subtitles and sound come later than in the file
+  private var lateSound = 0.0
   private var volume: Float = 1
   private var muted = false
   private var settled = false           // the engine has the right tracks
@@ -169,7 +171,7 @@ final class FilmView: ExpoView {
           let small = PictureInPictureSession(engine: engine)
           small.canStartAutomaticallyFromInline = true
           small.onRestoreUserInterface = { done in done(true) }   // the player is still there, just as it was
-          small.events.receive(on: DispatchQueue.main).sink { [weak self] in if $0 == .didStop { self?.left() } }.store(in: &back)
+          small.events.receive(on: DispatchQueue.main).sink { [weak self] in if $0 == .didStop && UIApplication.shared.applicationState == .background { self?.left() } }.store(in: &back)
           window_ = small
         }
         if window_ != nil { tell("floats") }   // only now, because asking Apple whether it can takes a while
@@ -180,6 +182,7 @@ final class FilmView: ExpoView {
         var options = LoadOptions()
         options.autoplay = false
         options.audioShaping = shaping
+        options.audioDelaySeconds = lateSound
         options.prepareNativeSubtitles = true   // so they go along to a TV
         options.transcodesVideoForAirPlayReceiver = true
         try await engine.load(url: from, startPosition: start > 0 ? start : nil, options: options)
@@ -241,6 +244,13 @@ final class FilmView: ExpoView {
     case "glimpse": look()
     case "sub-size": bigger = min(max(value, 50), 300) / 100; setNeedsLayout()
     case "sub-color": let v = Int(value); color = UIColor(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255, alpha: 1); setNeedsLayout()
+    case "sub-delay":
+      lateWords = min(max(value, -60), 60)
+      if lateWords != 0 { engine?.maximumSubtitleOffsetSeconds = 60 }   // so it keeps those of a minute around
+      engine?.setSoftwareSubtitleDelay(lateWords)
+    case "audio-delay":
+      lateSound = min(max(value, -5), 5)
+      if settled { engine?.setAudioDelay(lateSound) }
     case "night": if night != (value != 0) { night = value != 0; calm() }
     default: break
     }
@@ -293,8 +303,7 @@ final class FilmView: ExpoView {
   }
 
   /// The app went to the background, or its small window was closed there. Without a window nobody watches, so the film waits.
-  private func left() {
-    guard UIApplication.shared.applicationState == .background else { return }
+  private func left() {   // iOS 26 still calls the app inactive while it says so
     away = true
     let mine = turn
     let wait = { [weak self] in
@@ -391,8 +400,8 @@ final class FilmView: ExpoView {
   private var color = UIColor.white
   private var shown: [Int] = []
 
-  private func subtitle(_ time: Double, _ cues: [SubtitleCue]) {
-    let now = cues.filter { $0.startTime <= time && time < $0.endTime }, ids = now.map(\.id)
+  private func subtitle(_ clock: Double, _ cues: [SubtitleCue]) {
+    let time = clock - lateWords, now = cues.filter { $0.startTime <= time && time < $0.endTime }, ids = now.map(\.id)
     if ids == shown { return }
     shown = ids
     let text = now.compactMap(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
