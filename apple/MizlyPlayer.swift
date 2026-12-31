@@ -105,8 +105,8 @@ final class FilmView: ExpoView {
     words.textAlignment = .center
     for view in [screen, picture, words] as [UIView] { view.isHidden = true; addSubview(view) }
     let app = NotificationCenter.default
-    app.publisher(for: UIApplication.didBecomeActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.away = false; self?.restore() }.store(in: &back)
-    app.publisher(for: UIApplication.didEnterBackgroundNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.left() }.store(in: &back)
+    app.publisher(for: UIApplication.didBecomeActiveNotification).sink { [weak self] _ in self?.away = false }.store(in: &back)
+    app.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.left() }.store(in: &back)   // at once, because someone may be back a moment later
   }
 
   /// Opens Apple's own list of TVs. Whoever picks one there wants the picture on it.
@@ -301,8 +301,9 @@ final class FilmView: ExpoView {
   }
 
   /// In the background the engine lets go of the picture. It stays paused until someone presses play.
+  /// The clock asks for this, because the engine may only let go once the app is already back.
   private func restore() {
-    guard let engine, settled, engine.needsForegroundVideoRestore else { return }
+    guard let engine, settled, !skipping, engine.needsForegroundVideoRestore else { return }
     let mine = turn
     skipping = true
     Task {
@@ -313,6 +314,7 @@ final class FilmView: ExpoView {
         if !paused { engine.play() }
         tell("ready")
       } catch is CancellationError {
+        if mine == turn { skipping = false }   // the clock tries again
       } catch { if mine == turn { fail(engine.errorInfo, "\(error)") } }
     }
   }
@@ -345,6 +347,7 @@ final class FilmView: ExpoView {
   /// The page runs its own clock in between, so rooms stay in step.
   private func tick() {
     guard let engine, opened, !away else { return }   // a sleeping page would get hours of this at once
+    restore()
     if !skipping && engine.playbackPhase == .playing { tell("time-pos", engine.currentTime) }
     tell("demuxer-cache-time", engine.bufferedPosition)
     if ticks % 8 == 0 {
