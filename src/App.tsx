@@ -79,7 +79,7 @@ export default function App() {
       {/* The page is see-through while a film plays, and the film is behind it. */}
       <Film ref={film} style={StyleSheet.absoluteFill} pointerEvents="none" onHeard={e => e.nativeEvent.name === "floats" ? web.current?.injectJavaScript("window.mizlyFloats = true; true") : heard({name: e.nativeEvent.name, data: e.nativeEvent.data})} />
       <WebView<object> key={at.turn} ref={web} source={{uri: at.url}} style={look.clear} containerStyle={look.clear}
-        applicationNameForUserAgent={`MizlyApp/${version}+exo+home+zoom iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
+        applicationNameForUserAgent={`MizlyApp/${version}+exo+home+zoom+words+night iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
         allowsInlineMediaPlayback allowsBackForwardNavigationGestures={!wide} mediaPlaybackRequiresUserAction={false}
         injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
         onMessage={e => { if (addressOf(e.nativeEvent.url) === server) command(e.nativeEvent.data) }}

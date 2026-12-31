@@ -79,6 +79,10 @@ try {
     await js("screen_()"); await page("sideways", "innerWidth > innerHeight"); await sleep(2); await js("wake()"); await sleep(.5); shot("full")
     await js(`box.classList.add("quiet")`); await sleep(1); shot("film"); green("film")
     const words = Math.max(white("film", .6), white("film", .7)); note("subtitle", words + " white dots"); if (words < 300) throw Error("its subtitle isn't on the screen")
+    if (await js("typeof setWords === 'function'")) {
+      await js(`setWords("wordSize", 200)`); await sleep(1); shot("words"); const huge = Math.max(white("words", .5), white("words", .6), white("words", .7)); note("subtitle, huge", huge + " white dots"); if (huge < words * 1.8) throw Error("subtitles didn't get bigger")
+      await js(`setWords("wordSize", 100); setNight(true); 0`); await sleep(4); await page("playing in night mode", "!video.paused && video.readyState > 2"); const was = await js("video.currentTime"); await page("on and on", `video.currentTime > ${was + 1}`); note("night mode", await js(`JSON.stringify(aboutOwn().find(([n]) => n === "Audio")[1])`)); await js("setNight(false); 0"); await sleep(3); await page("and without", "!video.paused && video.readyState > 2")
+    }
     const at = await js("video.currentTime")
     await js("skip(30)"); await page("a skip", `!video.seeking && video.currentTime > ${at + 30} && video.currentTime < ${at + 45}`)
     await js("toggle()"); await sleep(1.5); const held = await js("video.currentTime"); await sleep(1.5)

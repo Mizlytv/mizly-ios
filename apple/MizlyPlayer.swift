@@ -172,6 +172,7 @@ final class FilmView: ExpoView {
         engine.bind(view: screen)
         var options = LoadOptions()
         options.autoplay = false
+        options.audioShaping = shaping
         options.prepareNativeSubtitles = true   // so they go along to a TV
         options.transcodesVideoForAirPlayReceiver = true
         try await engine.load(url: from, startPosition: start > 0 ? start : nil, options: options)
@@ -205,6 +206,7 @@ final class FilmView: ExpoView {
 
   private func listen(_ engine: AetherEngine) {
     settled = true
+    if engine.audioShaping != shaping { engine.setAudioShaping(shaping) }
     engine.setRate(speed)
     engine.volume = muted ? 0 : volume
     // Later in the same turn, because the engine tells before its own values have changed.
@@ -230,6 +232,9 @@ final class FilmView: ExpoView {
       zoom = min(max(value, 1), 4)
       UIView.animate(withDuration: 0.35) { self.place() }
     case "glimpse": look()
+    case "sub-size": size = min(max(value, 50), 300) / 100; setNeedsLayout()
+    case "sub-color": let v = Int(value); color = UIColor(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255, alpha: 1); setNeedsLayout()
+    case "night": if night != (value != 0) { night = value != 0; calm() }
     default: break
     }
     if settled { engine?.volume = muted ? 0 : volume }
@@ -363,7 +368,17 @@ final class FilmView: ExpoView {
     if let sound { tell("audio-params", ["samplerate": sound.sampleRate, "channel-count": sound.channels]) }
   }
 
-  // ---------- subtitles from inside the file. White with a black edge, like everywhere else in Mizly
+  /// Loud scenes quieter, quiet ones louder.
+  private var night = false
+  private var shaping: AudioShaping { var s = AudioShaping(); if night { s.compressor = .night }; return s }
+  private func calm() {
+    if settled, let engine, engine.audioShaping != shaping { engine.setAudioShaping(shaping) }   // it opens the film again in the same place
+    tell("night", night)
+  }
+
+  // ---------- subtitles from inside the file. White with a black edge, like everywhere else in Mizly, unless someone chose otherwise
+  private var size = 1.0
+  private var color = UIColor.white
   private var shown: [Int] = []
 
   private func subtitle(_ time: Double, _ cues: [SubtitleCue]) {
@@ -393,8 +408,8 @@ final class FilmView: ExpoView {
       picture.frame = CGRect(x: on.minX + at.minX * on.width, y: on.minY + at.minY * on.height, width: at.width * on.width, height: at.height * on.height)
     }
     if !words.isHidden {
-      let font = UIFont.systemFont(ofSize: max(17, film.height * 0.052), weight: .semibold)
-      words.attributedText = NSAttributedString(string: words.text ?? "", attributes: [.font: font, .foregroundColor: UIColor.white, .strokeColor: UIColor.black, .strokeWidth: -3.5])
+      let font = UIFont.systemFont(ofSize: max(17, film.height * 0.052) * size, weight: .semibold)
+      words.attributedText = NSAttributedString(string: words.text ?? "", attributes: [.font: font, .foregroundColor: color, .strokeColor: UIColor.black, .strokeWidth: -3.5])
       words.textAlignment = .center
       let fits = words.sizeThatFits(CGSize(width: film.width * 0.9, height: film.height)), edge = film.height * 0.05
       words.frame = CGRect(x: film.midX - film.width * 0.45, y: top ? film.minY + edge : film.maxY - edge - fits.height, width: film.width * 0.9, height: fits.height)
