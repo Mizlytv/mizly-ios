@@ -23,9 +23,6 @@ final class MizlyPlayer: Module {
       return at
     }
 
-    // Whether a film can go on in a small window over other apps.
-    AsyncFunction("floats") { () -> Bool in MainActor.assumeIsolated { PictureInPictureSession.isSupported } }.runOnQueue(.main)
-
     View(FilmView.self) {
       Events("onHeard")
       AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in MainActor.assumeIsolated { view.load(url, start, audio, sub) } }.runOnQueue(.main)
@@ -116,6 +113,7 @@ final class FilmView: ExpoView {
           small.events.receive(on: DispatchQueue.main).sink { [weak self] in if $0 == .didStop { self?.left() } }.store(in: &back)
           window_ = small
         }
+        if window_ != nil { tell("floats") }   // only now, because asking Apple whether it can takes a while
         engine.nativeAudioSessionActivationEnabled = true
         engine.deactivatesAudioSessionOnStop = true
         engine.backgroundPlaybackEnabled = window_ != nil

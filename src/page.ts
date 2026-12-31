@@ -8,7 +8,7 @@ export const PAGE = `(() => {
   document.addEventListener("fullscreenchange", () => say(document.fullscreenElement ? "wide" : "any"))
   // Leaving the app stops the video, and nothing in the page may start it again until someone is back.
   const play = HTMLMediaElement.prototype.play
-  let going = null
+  let going = null   // window.mizlyFloats comes from the app, once it knows
   HTMLMediaElement.prototype.play = function () { return document.hidden ? Promise.reject(new DOMException("The app is in the background", "AbortError")) : play.call(this) }
   document.addEventListener("visibilitychange", () => {
     // A film in the app's own player may go on in a small window. If it doesn't, the app stops it.
