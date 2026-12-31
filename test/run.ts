@@ -82,8 +82,8 @@ try {
     await js("toggle()"); await sleep(1.5); const held = await js("video.currentTime"); await sleep(1.5)
     if (await js("video.currentTime") !== held) throw Error("a pause doesn't hold")
     await js("toggle()"); await page("playing again", `video.currentTime > ${held + 1}`)
-    // Without borders the picture reaches the edges, and whole again it doesn't. The film is 16:9, and an iPhone is wider.
-    const edge = async (name: string) => { await js(`box.classList.add("quiet")`); await sleep(1); shot(name); return [...pixels(name, "crop=8:8:12:ih*0.2,scale=1:1,format=rgb24")] as number[] }, isGreen = ([r, g, b]: number[]) => g > 110 && r < 90 && b < 110
+    // Without borders the picture reaches the edges, and whole again it doesn't. The film is 16:9, and an iPhone is wider. Its pictures always stand upright, so the side is at the top.
+    const edge = async (name: string) => { await js(`box.classList.add("quiet")`); await sleep(1); shot(name); return [...pixels(name, "crop=8:8:iw*0.2:12,scale=1:1,format=rgb24")] as number[] }, isGreen = ([r, g, b]: number[]) => g > 110 && r < 90 && b < 110
     const filled = await edge("borderless"); note("borderless", await js(`JSON.stringify([borderless, closer(), visible, innerWidth, innerHeight])`)); await js(`$("size").click(); 0`); await sleep(1); const whole = await edge("bordered"); await js(`$("size").click(); 0`)
     note("the edge, filled and whole", `${filled} | ${whole}`); if (isGreen(filled) === isGreen(whole)) throw Error("the picture doesn't fill the screen")
     const before = await js("video.currentTime"), can = await js("!!window.mizlyFloats")
