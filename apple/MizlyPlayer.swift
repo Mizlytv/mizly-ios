@@ -41,7 +41,9 @@ final class FilmView: ExpoView {
   private let picture = UIImageView()   // subtitles of discs are pictures
   private var engine: AetherEngine?     // one for as long as the app runs
   private var ears = Set<AnyCancellable>()
-  private var back: AnyCancellable?
+  private var back = Set<AnyCancellable>()
+  private var window_: PictureInPictureSession?   // the film in a small window, once someone leaves the app while it plays
+  private var away = false                      // the app is in the background, where the page sleeps
   private var clock: Timer?
   private var film: (url: String, audio: Int, sub: Int)?
   private var turn = 0                  // goes up with every film, so an older one's news is ignored
@@ -62,7 +64,9 @@ final class FilmView: ExpoView {
     words.numberOfLines = 0
     words.textAlignment = .center
     for view in [screen, picture, words] as [UIView] { view.isHidden = true; addSubview(view) }
-    back = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.restore() }
+    let app = NotificationCenter.default
+    app.publisher(for: UIApplication.didBecomeActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.away = false; self?.restore() }.store(in: &back)
+    app.publisher(for: UIApplication.didEnterBackgroundNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.left() }.store(in: &back)
   }
 
   private func tell(_ name: String, _ data: Any? = nil) {
@@ -81,6 +85,7 @@ final class FilmView: ExpoView {
 
   func stop() {
     turn += 1
+    scan?.cancel(); scan = nil; scanner = nil
     clock?.invalidate(); clock = nil
     ears.removeAll()
     if film != nil { engine?.stop() }
@@ -101,9 +106,17 @@ final class FilmView: ExpoView {
       do {
         if self.engine == nil { self.engine = try AetherEngine() }
         guard let engine = self.engine else { return }
+        if window_ == nil && PictureInPictureSession.isSupported {
+          let small = PictureInPictureSession(engine: engine)
+          small.canStartAutomaticallyFromInline = true
+          small.onRestoreUserInterface = { done in done(true) }   // the player is still there, just as it was
+          small.events.receive(on: DispatchQueue.main).sink { [weak self] in if $0 == .didStop { self?.left() } }.store(in: &back)
+          window_ = small
+        }
+        if window_ != nil { tell("floats") }   // only now, because asking Apple whether it can takes a while
         engine.nativeAudioSessionActivationEnabled = true
         engine.deactivatesAudioSessionOnStop = true
-        engine.backgroundPlaybackEnabled = false
+        engine.backgroundPlaybackEnabled = window_ != nil
         engine.bind(view: screen)
         var options = LoadOptions()
         options.autoplay = false
@@ -159,9 +172,42 @@ final class FilmView: ExpoView {
     case "volume": volume = min(max(Float(value), 0), 1)
     case "mute": muted = value != 0
     case "time": skip(value)
+    case "zoom":
+      zoom = min(max(value, 1), 4)
+      UIView.animate(withDuration: 0.35) { self.place() }
+    case "glimpse": look()
     default: break
     }
     if settled { engine?.volume = muted ? 0 : volume }
+  }
+
+  // ---------- without borders
+  private var zoom = 1.0   // how much bigger than whole the picture shows. The page works that out
+  private var scanner: PictureAreaScanner?
+  private var scan: Task<Void, Never>?
+
+  private func place() {
+    screen.transform = .identity
+    screen.frame = bounds
+    screen.transform = CGAffineTransform(scaleX: zoom, y: zoom)
+  }
+
+  /// Looks for black bars that are part of the film, and tells the page how much of the height is picture. It looks ahead, so a taller scene is known before it comes.
+  private func look() {
+    guard let engine, let film, opened, scan == nil, engine.duration > 0, engine.sourceVideoHeight > 0, !film.url.contains(".m3u8"), let from = URL(string: film.url) else { return }
+    let mine = turn
+    scan = Task {
+      let area: PictureArea?
+      if let scanner { area = await scanner.advance(playhead: engine.currentTime) } else {
+        let shape = Double(engine.sourceVideoWidth) * Double(engine.sourceVideoPixelAspectRatio) / Double(engine.sourceVideoHeight)
+        let first = PictureAreaScanner(source: engine.makeFrameExtractor(url: from), duration: engine.duration, displayAspect: shape)
+        scanner = first
+        area = await first.firstPass()
+      }
+      guard mine == turn else { return }
+      scan = nil
+      if let area { tell("bars", Double(area.rect.height)) }
+    }
   }
 
   private func skip(_ to: Double) {
@@ -178,6 +224,18 @@ final class FilmView: ExpoView {
       tell("time-pos", engine.currentTime)
       tell("ready")
     }
+  }
+
+  /// The app went to the background, or its small window was closed there. Without a window nobody watches, so the film waits.
+  private func left() {
+    guard UIApplication.shared.applicationState == .background else { return }
+    away = true
+    let mine = turn
+    let wait = { [weak self] in
+      guard let self, mine == turn, away, settled, !paused, window_?.isActive != true else { return }
+      set("pause", 1); tell("pause", true)
+    }
+    if window_ == nil { wait() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: wait) }   // the window may only just be opening
   }
 
   /// In the background the engine lets go of the picture. It stays paused until someone presses play.
@@ -208,7 +266,10 @@ final class FilmView: ExpoView {
         if engine.duration > 0 { tell("duration", engine.duration) }
         tell("loaded"); tell("ready")
       } else if waiting { waiting = false; tell("paused-for-cache", false) }
-      if phase == .playing { going = true }
+      if phase == .playing {
+        going = true
+        if paused && window_?.isActive == true { paused = false; tell("pause", false) }   // played from the small window
+      }
       // Another app took the sound, or the headphones came out.
       else if going && !paused && !skipping { going = false; paused = true; tell("pause", true) }
     case .rebuffering, .stalled:
@@ -221,7 +282,7 @@ final class FilmView: ExpoView {
 
   /// The page runs its own clock in between, so rooms stay in step.
   private func tick() {
-    guard let engine, opened else { return }
+    guard let engine, opened, !away else { return }   // a sleeping page would get hours of this at once
     if !skipping && engine.playbackPhase == .playing { tell("time-pos", engine.currentTime) }
     tell("demuxer-cache-time", engine.bufferedPosition)
     if ticks % 8 == 0 {
@@ -269,7 +330,7 @@ final class FilmView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    screen.frame = bounds
+    place()
     let size = CGSize(width: Double(engine?.sourceVideoWidth ?? 16) * (engine?.sourceVideoPixelAspectRatio ?? 1), height: Double(engine?.sourceVideoHeight ?? 9))
     let film = size.width > 0 && size.height > 0 ? AVMakeRect(aspectRatio: size, insideRect: bounds) : bounds
     if let drawing {   // a disc's canvas can be taller than a film whose bars were cut off

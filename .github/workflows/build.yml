@@ -3,7 +3,7 @@ on:
   push: {branches: [main], paths-ignore: ["**.md"]}
   workflow_dispatch:
 permissions: {contents: read}
-concurrency: {group: build, cancel-in-progress: true}
+concurrency: {group: "build-${{github.ref}}", cancel-in-progress: true}   # so trying a branch never stops a release
 jobs:
   build:
     # AetherEngine is checked with Xcode 26.3, and 26.6 can't build it. GitHub is often short of Macs, so both kinds that have it are asked, and one is enough.

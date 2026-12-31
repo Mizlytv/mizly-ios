@@ -82,8 +82,16 @@ try {
     await js("toggle()"); await sleep(1.5); const held = await js("video.currentTime"); await sleep(1.5)
     if (await js("video.currentTime") !== held) throw Error("a pause doesn't hold")
     await js("toggle()"); await page("playing again", `video.currentTime > ${held + 1}`)
-    sim("launch", "booted", "com.apple.Preferences"); await sleep(6); sim("launch", "booted", APP); await sleep(2)
-    const after = await js("video.currentTime"); note("6 s away", `${held.toFixed(1)} to ${after.toFixed(1)}`)
+    // Without borders the picture reaches the edges, and whole again it doesn't. The film is 16:9, and an iPhone is wider. Its pictures always stand upright, so the side is at the top.
+    const edge = async (name: string) => { await js(`box.classList.add("quiet")`); await sleep(1); shot(name); return [...pixels(name, "crop=8:8:iw*0.2:12,scale=1:1,format=rgb24")] as number[] }, isGreen = ([r, g, b]: number[]) => g > 110 && r < 90 && b < 110
+    const filled = await edge("borderless"); note("borderless", await js(`JSON.stringify([borderless, closer(), visible, innerWidth, innerHeight])`)); await js(`$("size").click(); 0`); await sleep(1); const whole = await edge("bordered"); await js(`$("size").click(); 0`)
+    note("the edge, filled and whole", `${filled} | ${whole}`); if (isGreen(filled) === isGreen(whole)) throw Error("the picture doesn't fill the screen")
+    const can = await js("!!window.mizlyFloats")
+    await js(`document.addEventListener("visibilitychange", () => { window.left = document.hidden ? video.currentTime : left }); window.left = 0`)   // a busy Mac takes seconds to open the other app
+    sim("launch", "booted", "com.apple.Preferences"); await sleep(6); shot("floating"); sim("launch", "booted", APP); await sleep(2)
+    const before = await js("left"), after = await js("video.currentTime"), waits = await js("video.paused"); note("6 s away", `${before.toFixed(1)} to ${after.toFixed(1)}, ${waits ? "waits" : "goes on"}, small window ${can}`)
+    if (!before) throw Error("the app never went to the background")
+    if (!waits && !can || waits && after - before > 5) throw Error("the film went on without a window")
     await js("video.paused && toggle(); 0")   // like other players, it waits for you
     await page("playing after coming back", `!video.paused && video.currentTime > ${after + 1}`)
     await js(`box.classList.add("quiet")`); await sleep(1); shot("back"); green("back")
