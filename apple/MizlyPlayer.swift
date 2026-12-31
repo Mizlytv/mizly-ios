@@ -105,7 +105,11 @@ final class FilmView: ExpoView {
     words.textAlignment = .center
     for view in [screen, picture, words] as [UIView] { view.isHidden = true; addSubview(view) }
     let app = NotificationCenter.default
-    app.publisher(for: UIApplication.didBecomeActiveNotification).sink { [weak self] _ in self?.away = false }.store(in: &back)
+    app.publisher(for: UIApplication.didBecomeActiveNotification).sink { [weak self] _ in
+      guard let self else { return }
+      away = false
+      if settled, paused { tell("pause", true) }   // the page slept when it was told
+    }.store(in: &back)
     app.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.left() }.store(in: &back)   // at once, because someone may be back a moment later
   }
 
