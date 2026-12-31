@@ -85,8 +85,7 @@ export default function App() {
         onLoad={e => { there.current = addressOf(e.nativeEvent.url) === server; join() }}
         onLoadStart={() => { there.current = false; film.current?.stop().catch(() => {}) }}
         onError={e => setLost(e.nativeEvent.description)}
-        onContentProcessDidTerminate={() => void enter(true)} renderError={() => <View style={look.ground} />}
-        webviewDebuggingEnabled />{/* takes a cable and a Mac, and the owner's permission */}
+        onContentProcessDidTerminate={() => void enter(true)} renderError={() => <View style={look.ground} />} />
     </View>}
     {!!lost && <ScrollView contentContainerStyle={look.panel}><View style={look.inside}>
       <Image source={require("../assets/logo.png")} style={look.logo} />

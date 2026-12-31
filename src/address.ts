@@ -16,3 +16,6 @@ export function addressOf(text: string | null | undefined): string | null {
 
 /** The code of a Watch together room in a link such as mizly:join/39A-7M3, from mizly.org/join, or "". Any web page can make one, so it's nothing but a code. */
 export const roomIn = (link: string | null | undefined) => link?.match(/^mizly:(?:\/\/)?join\/([a-z0-9]{3})-?([a-z0-9]{3})\/?$/i)?.slice(1).join("").toUpperCase() ?? ""
+
+/** Whether a media server's answer about itself names this id. The word alone isn't enough: a router's page could have it anywhere. */
+export const names = (answer: string, id: string) => new RegExp(`("Id"\\s*:|machineIdentifier("\\s*:|=))\\s*"${id}"`).test(answer)
