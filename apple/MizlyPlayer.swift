@@ -1,8 +1,10 @@
 internal import AetherEngine
 internal import AVFoundation
+internal import AVKit
 internal import Combine
 internal import ExpoModulesCore   // like in the list of modules that Expo writes
 internal import MizlyCore
+internal import Network
 internal import UIKit
 
 /// The only part of the app that isn't TypeScript: it puts AetherEngine on the screen, does what Mizly's page asks, and tells it what happens.
@@ -23,8 +25,12 @@ final class MizlyPlayer: Module {
       return at
     }
 
+    // Chromecasts at home. Apple only lets the app itself look for them, and Mizly then does the rest.
+    AsyncFunction("casts") { () async -> [[String: String]] in await Around().look() }
+
     View(FilmView.self) {
       Events("onHeard")
+      AsyncFunction("airplay") { (view: FilmView) in MainActor.assumeIsolated { view.airplay() } }.runOnQueue(.main)
       AsyncFunction("load") { (view: FilmView, url: String, start: Double, audio: Int, sub: Int) in MainActor.assumeIsolated { view.load(url, start, audio, sub) } }.runOnQueue(.main)
       AsyncFunction("stop") { (view: FilmView) in MainActor.assumeIsolated { view.stop() } }.runOnQueue(.main)
       AsyncFunction("set") { (view: FilmView, name: String, value: Double) in MainActor.assumeIsolated { view.set(name, value) } }.runOnQueue(.main)
@@ -33,6 +39,40 @@ final class MizlyPlayer: Module {
 }
 
 struct NoMizly: LocalizedError { let errorDescription: String? }
+
+/// Hears which Chromecasts are on the network, and where.
+@MainActor final class Around {
+  private var found: [String: [String: String]] = [:]
+  private var asked: [String: NWConnection] = [:]
+
+  func look() async -> [[String: String]] {
+    let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_googlecast._tcp", domain: nil), using: NWParameters())
+    browser.browseResultsChangedHandler = { [weak self] all, _ in MainActor.assumeIsolated { for one in all { self?.ask(one) } } }
+    browser.start(queue: .main)
+    try? await Task.sleep(for: .seconds(3))
+    browser.cancel()
+    for line in asked.values { line.cancel() }
+    return Array(found.values)
+  }
+
+  /// Bonjour gives a name. Connecting for a moment tells the address behind it.
+  private func ask(_ one: NWBrowser.Result) {
+    guard case .bonjour(let about) = one.metadata, let id = about["id"], let name = about["fn"], asked[id] == nil else { return }
+    if let can = about["ca"].flatMap({ Int($0) }), can & 1 == 0 { return }   // a speaker has no picture
+    let way = NWParameters.tcp
+    (way.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+    let line = NWConnection(to: one.endpoint, using: way), model = about["md"] ?? ""
+    asked[id] = line
+    line.stateUpdateHandler = { [weak self, weak line] now in
+      MainActor.assumeIsolated {
+        guard case .ready = now, case .hostPort(let host, let port)? = line?.currentPath?.remoteEndpoint else { return }
+        self?.found[id] = ["id": id, "name": name, "model": model, "address": "\(host)".split(separator: "%")[0] + ":\(port)"]
+        line?.cancel()
+      }
+    }
+    line.start(queue: .main)
+  }
+}
 
 final class FilmView: ExpoView {
   let onHeard = EventDispatcher()
@@ -65,9 +105,24 @@ final class FilmView: ExpoView {
     words.textAlignment = .center
     for view in [screen, picture, words] as [UIView] { view.isHidden = true; addSubview(view) }
     let app = NotificationCenter.default
-    app.publisher(for: UIApplication.didBecomeActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.away = false; self?.restore() }.store(in: &back)
-    app.publisher(for: UIApplication.didEnterBackgroundNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in self?.left() }.store(in: &back)
+    app.publisher(for: UIApplication.didBecomeActiveNotification).sink { [weak self] _ in self?.away = false }.store(in: &back)
+    app.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.left() }.store(in: &back)   // at once, because someone may be back a moment later
   }
+
+  /// Opens Apple's own list of TVs. Whoever picks one there wants the picture on it.
+  func airplay() {
+    let picker = AVRoutePickerView()
+    picker.prioritizesVideoDevices = true
+    picker.isHidden = true
+    addSubview(picker)
+    engine?.setAirPlayReceiverShowsVideo(true)
+    chosen = true
+    for case let button as UIButton in picker.subviews { button.sendActions(for: .touchUpInside) }   // the only way to open it from a button of one's own
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { picker.removeFromSuperview() }
+  }
+  private var chosen = false
+  /// The film is on a TV, so it goes on when the app is left. A speaker looks the same to an app, so this only counts for someone who used the list above.
+  private var onTV: Bool { chosen && AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
 
   private func tell(_ name: String, _ data: Any? = nil) {
     var said: [String: Any] = ["name": name]
@@ -120,6 +175,9 @@ final class FilmView: ExpoView {
         engine.bind(view: screen)
         var options = LoadOptions()
         options.autoplay = false
+        options.audioShaping = shaping
+        options.prepareNativeSubtitles = true   // so they go along to a TV
+        options.transcodesVideoForAirPlayReceiver = true
         try await engine.load(url: from, startPosition: start > 0 ? start : nil, options: options)
         guard mine == turn else { return }
         try choose(engine, audio, sub)
@@ -151,6 +209,7 @@ final class FilmView: ExpoView {
 
   private func listen(_ engine: AetherEngine) {
     settled = true
+    if engine.audioShaping != shaping { engine.setAudioShaping(shaping) }
     engine.setRate(speed)
     engine.volume = muted ? 0 : volume
     // Later in the same turn, because the engine tells before its own values have changed.
@@ -176,6 +235,9 @@ final class FilmView: ExpoView {
       zoom = min(max(value, 1), 4)
       UIView.animate(withDuration: 0.35) { self.place() }
     case "glimpse": look()
+    case "sub-size": bigger = min(max(value, 50), 300) / 100; setNeedsLayout()
+    case "sub-color": let v = Int(value); color = UIColor(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255, alpha: 1); setNeedsLayout()
+    case "night": if night != (value != 0) { night = value != 0; calm() }
     default: break
     }
     if settled { engine?.volume = muted ? 0 : volume }
@@ -232,15 +294,16 @@ final class FilmView: ExpoView {
     away = true
     let mine = turn
     let wait = { [weak self] in
-      guard let self, mine == turn, away, settled, !paused, window_?.isActive != true else { return }
+      guard let self, mine == turn, away, settled, !paused, window_?.isActive != true, !onTV else { return }
       set("pause", 1); tell("pause", true)
     }
     if window_ == nil { wait() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: wait) }   // the window may only just be opening
   }
 
   /// In the background the engine lets go of the picture. It stays paused until someone presses play.
+  /// The clock asks for this, because the engine may only let go once the app is already back.
   private func restore() {
-    guard let engine, settled, engine.needsForegroundVideoRestore else { return }
+    guard let engine, settled, !skipping, engine.needsForegroundVideoRestore else { return }
     let mine = turn
     skipping = true
     Task {
@@ -251,6 +314,7 @@ final class FilmView: ExpoView {
         if !paused { engine.play() }
         tell("ready")
       } catch is CancellationError {
+        if mine == turn { skipping = false }   // the clock tries again
       } catch { if mine == turn { fail(engine.errorInfo, "\(error)") } }
     }
   }
@@ -283,6 +347,7 @@ final class FilmView: ExpoView {
   /// The page runs its own clock in between, so rooms stay in step.
   private func tick() {
     guard let engine, opened, !away else { return }   // a sleeping page would get hours of this at once
+    restore()
     if !skipping && engine.playbackPhase == .playing { tell("time-pos", engine.currentTime) }
     tell("demuxer-cache-time", engine.bufferedPosition)
     if ticks % 8 == 0 {
@@ -309,7 +374,17 @@ final class FilmView: ExpoView {
     if let sound { tell("audio-params", ["samplerate": sound.sampleRate, "channel-count": sound.channels]) }
   }
 
-  // ---------- subtitles from inside the file. White with a black edge, like everywhere else in Mizly
+  /// Loud scenes quieter, quiet ones louder.
+  private var night = false
+  private var shaping: AudioShaping { var s = AudioShaping(); if night { s.compressor = .night }; return s }
+  private func calm() {
+    if settled, let engine, engine.audioShaping != shaping { engine.setAudioShaping(shaping) }   // it opens the film again in the same place
+    tell("night", night)
+  }
+
+  // ---------- subtitles from inside the file. White with a black edge, like everywhere else in Mizly, unless someone chose otherwise
+  private var bigger = 1.0
+  private var color = UIColor.white
   private var shown: [Int] = []
 
   private func subtitle(_ time: Double, _ cues: [SubtitleCue]) {
@@ -339,8 +414,8 @@ final class FilmView: ExpoView {
       picture.frame = CGRect(x: on.minX + at.minX * on.width, y: on.minY + at.minY * on.height, width: at.width * on.width, height: at.height * on.height)
     }
     if !words.isHidden {
-      let font = UIFont.systemFont(ofSize: max(17, film.height * 0.052), weight: .semibold)
-      words.attributedText = NSAttributedString(string: words.text ?? "", attributes: [.font: font, .foregroundColor: UIColor.white, .strokeColor: UIColor.black, .strokeWidth: -3.5])
+      let font = UIFont.systemFont(ofSize: max(17, film.height * 0.052) * bigger, weight: .semibold)
+      words.attributedText = NSAttributedString(string: words.text ?? "", attributes: [.font: font, .foregroundColor: color, .strokeColor: UIColor.black, .strokeWidth: -3.5])
       words.textAlignment = .center
       let fits = words.sizeThatFits(CGSize(width: film.width * 0.9, height: film.height)), edge = film.height * 0.05
       words.frame = CGRect(x: film.midX - film.width * 0.45, y: top ? film.minY + edge : film.maxY - edge - fits.height, width: film.width * 0.9, height: fits.height)

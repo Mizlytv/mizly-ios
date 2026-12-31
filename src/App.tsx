@@ -7,7 +7,7 @@ import {version} from "../package.json"
 import {addressOf, roomIn} from "./address"
 import {carry, home, who} from "./home"
 import {PAGE} from "./page"
-import {door, Film, type FilmPlayer} from "./player"
+import {casts, door, Film, type FilmPlayer} from "./player"
 
 /** Shows Mizly full screen. It runs inside this app, and everything on screen is its own page. */
 export default function App() {
@@ -47,6 +47,8 @@ export default function App() {
       void (what === "wide" ? ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE) : ScreenOrientation.unlockAsync()).catch(() => {})
     }
     else if (what.startsWith("own?")) own(JSON.parse(what.slice(4)))
+    else if (what === "airplay") film.current?.airplay().catch(() => {})
+    else if (what === "casts") void casts().then(found => { if (!!server && addressOf(page.current) === server) web.current?.injectJavaScript(`window.mizlyCasts?.(${JSON.stringify(found)}); true`) }).catch(() => {})
     else if (what.startsWith("share?")) Share.share({message: decodeURIComponent(what.slice(6))}).catch(() => {})
   }
   /** What the page asks of AetherEngine, and what it hears back. */
@@ -77,7 +79,7 @@ export default function App() {
       {/* The page is see-through while a film plays, and the film is behind it. */}
       <Film ref={film} style={StyleSheet.absoluteFill} pointerEvents="none" onHeard={e => e.nativeEvent.name === "floats" ? web.current?.injectJavaScript("window.mizlyFloats = true; true") : heard({name: e.nativeEvent.name, data: e.nativeEvent.data})} />
       <WebView<object> key={at.turn} ref={web} source={{uri: at.url}} style={look.clear} containerStyle={look.clear}
-        applicationNameForUserAgent={`MizlyApp/${version}+exo+home+zoom iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
+        applicationNameForUserAgent={`MizlyApp/${version}+exo+home+zoom+words+night iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
         allowsInlineMediaPlayback allowsBackForwardNavigationGestures={!wide} mediaPlaybackRequiresUserAction={false}
         injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
         onMessage={e => { if (addressOf(e.nativeEvent.url) === server) command(e.nativeEvent.data) }}

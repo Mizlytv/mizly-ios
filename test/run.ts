@@ -1,6 +1,8 @@
 // Uses the real app on a running iPhone simulator, against a made-up Jellyfin: node test/run.ts
 // Expects the simulator to be booted with the app installed, and ffmpeg. A simulator shares the Mac's network, so the Mizly inside the app answers here too.
+import {spawn} from "node:child_process"
 import {createServer, request} from "node:http"
+import {createServer as listenTo} from "node:net"
 import {mkdirSync} from "node:fs"
 import {run} from "./den.ts"
 
@@ -77,6 +79,10 @@ try {
     await js("screen_()"); await page("sideways", "innerWidth > innerHeight"); await sleep(2); await js("wake()"); await sleep(.5); shot("full")
     await js(`box.classList.add("quiet")`); await sleep(1); shot("film"); green("film")
     const words = Math.max(white("film", .6), white("film", .7)); note("subtitle", words + " white dots"); if (words < 300) throw Error("its subtitle isn't on the screen")
+    if (await js("typeof setWords === 'function'")) {
+      await js(`setWords("wordSize", 200)`); await sleep(1); shot("words"); const huge = Math.max(white("words", .5), white("words", .6), white("words", .7)); note("subtitle, huge", huge + " white dots"); if (huge < words * 1.8) throw Error("subtitles didn't get bigger")
+      await js(`setWords("wordSize", 100); setNight(true); 0`); await sleep(4); await page("playing in night mode", "!video.paused && video.readyState > 2"); const was = await js("video.currentTime"); await page("on and on", `video.currentTime > ${was + 1}`); note("night mode", await js(`JSON.stringify(aboutOwn().find(([n]) => n === "Audio")[1])`)); await js("setNight(false); 0"); await sleep(3); await page("and without", "!video.paused && video.readyState > 2")
+    }
     const at = await js("video.currentTime")
     await js("skip(30)"); await page("a skip", `!video.seeking && video.currentTime > ${at + 30} && video.currentTime < ${at + 45}`)
     await js("toggle()"); await sleep(1.5); const held = await js("video.currentTime"); await sleep(1.5)
@@ -107,6 +113,17 @@ try {
   })
   // Without ffmpeg, Mizly asks the media server to draw styled subtitles into the picture. The made-up one can't, so this only sees that such a film plays.
   await part("a film with styled subtitles", async () => { await watch("f1"); await close() })
+  await part("TVs", async () => {
+    if (!await js(`typeof castMenu === "function"`)) return note("TVs", "the Mizly inside is too old for them")
+    // A made-up Chromecast on this Mac. The app hears it as it would hear one at home.
+    const ear = listenTo(c => c.on("error", () => {})).listen(8019, "0.0.0.0")
+    const told = spawn("dns-sd", ["-R", "Living Room", "_googlecast._tcp", "local", "8019", "id=abc123", "fn=Living Room TV", "md=Chromecast Ultra", "ca=4101"], {stdio: "ignore"})
+    try {
+      await watch("f3"); await js(`$("devices").click(); 0`)
+      await page("the TV", `document.querySelector("dialog.pop")?.textContent.includes("Living Room TV") && document.querySelector("dialog.pop").textContent.includes("AirPlay")`, 40); await sleep(.5); shot("tvs")
+      await js(`[...document.querySelectorAll("dialog.pop button")].find(b => b.textContent.includes("AirPlay")).click(); 0`); await sleep(4); shot("airplay")   // Apple's own list, over the film
+    } finally { told.kill(); ear.close() }
+  })
   await part("starting again", async () => {
     sim("terminate", "booted", APP); await sleep(2); sim("launch", "booted", APP, "-test", "http://127.0.0.1:8000")
     await page("everything remembered", `document.querySelectorAll(".card").length > 5`, 60)
