@@ -7,7 +7,7 @@ import {version} from "../package.json"
 import {addressOf, roomIn} from "./address"
 import {carry, home, who} from "./home"
 import {PAGE} from "./page"
-import {door, Film, type FilmPlayer} from "./player"
+import {door, Film, floats, type FilmPlayer} from "./player"
 
 /** Shows Mizly full screen. It runs inside this app, and everything on screen is its own page. */
 export default function App() {
@@ -79,7 +79,7 @@ export default function App() {
       <WebView<object> key={at.turn} ref={web} source={{uri: at.url}} style={look.clear} containerStyle={look.clear}
         applicationNameForUserAgent={`MizlyApp/${version}+exo+home iOS`} originWhitelist={["*"]} setSupportMultipleWindows={false}   // +exo: this app has a player of its own, which speaks like Android's
         allowsInlineMediaPlayback allowsBackForwardNavigationGestures={!wide} mediaPlaybackRequiresUserAction={false}
-        injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
+        injectedJavaScriptBeforeContentLoaded={`window.mizlyFloats = ${floats}; true`} injectedJavaScript={PAGE} onShouldStartLoadWithRequest={r => mayOpen(r.url)}
         onMessage={e => { if (addressOf(e.nativeEvent.url) === server) command(e.nativeEvent.data) }}
         onNavigationStateChange={n => { page.current = n.url }}
         onLoad={e => { there.current = addressOf(e.nativeEvent.url) === server; join() }}

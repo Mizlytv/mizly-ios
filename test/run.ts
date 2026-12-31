@@ -82,8 +82,10 @@ try {
     await js("toggle()"); await sleep(1.5); const held = await js("video.currentTime"); await sleep(1.5)
     if (await js("video.currentTime") !== held) throw Error("a pause doesn't hold")
     await js("toggle()"); await page("playing again", `video.currentTime > ${held + 1}`)
-    sim("launch", "booted", "com.apple.Preferences"); await sleep(6); sim("launch", "booted", APP); await sleep(2)
-    const after = await js("video.currentTime"); note("6 s away", `${held.toFixed(1)} to ${after.toFixed(1)}`)
+    const before = await js("video.currentTime"), can = await js("window.mizlyFloats")
+    sim("launch", "booted", "com.apple.Preferences"); await sleep(6); shot("floating"); sim("launch", "booted", APP); await sleep(2)
+    const after = await js("video.currentTime"), waits = await js("video.paused"); note("6 s away", `${before.toFixed(1)} to ${after.toFixed(1)}, ${waits ? "waits" : "goes on"}, small window ${can}`)
+    if (!waits && !can || waits && after - before > 5) throw Error("the film went on without a window")
     await js("video.paused && toggle(); 0")   // like other players, it waits for you
     await page("playing after coming back", `!video.paused && video.currentTime > ${after + 1}`)
     await js(`box.classList.add("quiet")`); await sleep(1); shot("back"); green("back")
