@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: {repository: Mizlytv/Mizly, path: mizly}
+        with: {repository: Mizlytv/Mizly, path: mizly, ref: plex-code}
       - uses: actions/setup-node@v7
         with: {node-version: 24, cache: npm}
       - uses: actions/setup-go@v7
@@ -36,6 +36,7 @@ jobs:
       - name: Make the Mizly that goes inside
         run: |
           (cd mizly && npm ci --prefix ui && npm run build --prefix ui) > /dev/null
+          echo '{"at": 4000000000, "needs": 3}' > mizly/web/made.json
           bash apple/core.sh mizly 2>&1 | tee core.txt || { grep -E 'error|cannot|undefined' core.txt | head -9 | sed 's/^/::error::/'; exit 1; }
       - name: Build for the simulator and for iPhones
         run: |
